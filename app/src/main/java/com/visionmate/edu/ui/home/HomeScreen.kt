@@ -1,5 +1,9 @@
 package com.visionmate.edu.ui.home
 
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -17,6 +21,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
@@ -31,6 +36,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -40,9 +46,11 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.visionmate.edu.R
+import com.visionmate.edu.ui.theme.VisionMateCyan
 import com.visionmate.edu.ui.theme.VisionMateGold
 
 @Composable
@@ -52,7 +60,17 @@ fun HomeScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val haptic = LocalHapticFeedback.current
+    val context = LocalContext.current
     val headingDescription = stringResource(R.string.home_heading)
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            viewModel.startListening()
+        } else {
+            viewModel.onMicrophonePermissionDenied()
+        }
+    }
 
     Surface(
         modifier = modifier.fillMaxSize(),
@@ -109,30 +127,49 @@ fun HomeScreen(
 
             Spacer(modifier = Modifier.height(28.dp))
 
-            val micDescription = stringResource(R.string.mic_button)
+            val micDescription = stringResource(
+                if (uiState.isListening) R.string.mic_button_listening else R.string.mic_button
+            )
             FilledTonalButton(
                 onClick = {
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    viewModel.onMicrophonePressed()
+                    if (uiState.isListening) {
+                        viewModel.onMicrophoneToggled()
+                    } else if (
+                        ContextCompat.checkSelfPermission(
+                            context,
+                            Manifest.permission.RECORD_AUDIO
+                        ) == PackageManager.PERMISSION_GRANTED
+                    ) {
+                        viewModel.startListening()
+                    } else {
+                        permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                    }
                 },
                 shape = CircleShape,
                 modifier = Modifier
                     .size(168.dp)
                     .semantics { contentDescription = micDescription },
                 colors = ButtonDefaults.filledTonalButtonColors(
-                    containerColor = VisionMateGold,
+                    containerColor = if (uiState.isListening) VisionMateCyan else VisionMateGold,
                     contentColor = MaterialTheme.colorScheme.onPrimary
                 ),
                 contentPadding = PaddingValues(0.dp)
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Icon(
-                        imageVector = Icons.Filled.Mic,
+                        imageVector = if (uiState.isListening) Icons.Filled.Stop else Icons.Filled.Mic,
                         contentDescription = null,
                         modifier = Modifier.size(72.dp)
                     )
                     Text(
-                        text = stringResource(R.string.mic_label),
+                        text = stringResource(
+                            if (uiState.isListening) {
+                                R.string.mic_label_listening
+                            } else {
+                                R.string.mic_label
+                            }
+                        ),
                         style = MaterialTheme.typography.labelLarge
                     )
                 }

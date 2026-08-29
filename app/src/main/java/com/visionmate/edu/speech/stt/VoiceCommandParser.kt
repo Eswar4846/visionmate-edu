@@ -1,0 +1,95 @@
+package com.visionmate.edu.speech.stt
+
+import com.visionmate.edu.speech.language.AppLanguage
+import com.visionmate.edu.ui.home.EducationMode
+
+sealed interface VoiceCommand {
+    data object WakeOnly : VoiceCommand
+    data object StopListening : VoiceCommand
+    data object ShowPrivacy : VoiceCommand
+    data class SelectMode(val mode: EducationMode) : VoiceCommand
+    data class SetInputLanguage(val language: AppLanguage) : VoiceCommand
+    data class Heard(val text: String) : VoiceCommand
+}
+
+object VoiceCommandParser {
+
+    fun parse(raw: String): VoiceCommand {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty()) return VoiceCommand.Heard(raw)
+
+        var remainder = stripWakePhrase(trimmed.lowercase())
+        remainder = remainder.trim(' ', ',', '.', '!', '?', ':')
+
+        if (remainder.isEmpty()) return VoiceCommand.WakeOnly
+
+        when {
+            remainder.matches(Regex("stop( listening)?|cancel|never mind")) ->
+                return VoiceCommand.StopListening
+            remainder.contains("privacy") ->
+                return VoiceCommand.ShowPrivacy
+        }
+
+        modeFrom(remainder)?.let { return VoiceCommand.SelectMode(it) }
+        languageSwitchFrom(remainder)?.let { return VoiceCommand.SetInputLanguage(it) }
+
+        return VoiceCommand.Heard(trimmed)
+    }
+
+    private fun stripWakePhrase(text: String): String {
+        val prefixes = listOf(
+            "hey vision mate",
+            "hey visionmate",
+            "hi vision mate",
+            "hi visionmate",
+            "okay visionmate",
+            "ok visionmate",
+            "vision mate",
+            "visionmate"
+        )
+        var result = text
+        for (prefix in prefixes) {
+            if (result.startsWith(prefix)) {
+                result = result.removePrefix(prefix)
+                break
+            }
+        }
+        return result
+    }
+
+    private fun languageSwitchFrom(text: String): AppLanguage? {
+        val cleaned = text
+            .replace(
+                Regex("^(please )?(listen in|switch to|speak in|use|set language to|language)\\s+"),
+                ""
+            )
+            .trim()
+        return when (cleaned) {
+            "telugu", "తెలుగు" -> AppLanguage.TELUGU
+            "tamil", "தமிழ்" -> AppLanguage.TAMIL
+            "hindi", "हिंदी", "हिन्दी" -> AppLanguage.HINDI
+            "english" -> AppLanguage.ENGLISH
+            else -> null
+        }
+    }
+
+    private fun modeFrom(text: String): EducationMode? = when {
+        text.contains("live translate") ||
+            text.contains("classroom") ||
+            text.contains("teacher said") -> EducationMode.LIVE_TRANSLATE
+        text.contains("translate") -> EducationMode.TRANSLATE
+        text.contains("quiz") ||
+            text.contains("test me") ||
+            text.contains("ask me questions") ||
+            text.contains("give me a quiz") -> EducationMode.QUIZ
+        text.contains("camera") ||
+            text.contains("diagram") ||
+            text.contains("board") -> EducationMode.CAMERA
+        text.contains("read") -> EducationMode.READ
+        text.contains("learn") ||
+            text.contains("teach") -> EducationMode.LEARN
+        text.contains("ask") ||
+            text.contains("question") -> EducationMode.ASK
+        else -> null
+    }
+}
