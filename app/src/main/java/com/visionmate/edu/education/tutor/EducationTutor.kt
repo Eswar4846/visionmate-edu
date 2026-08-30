@@ -25,6 +25,7 @@ class EducationTutor(
                 jpegBase64 = jpegBase64
             )
         )
+        history.clear()
         return when (val result = provider.complete(messages)) {
             is ChatResult.Success -> {
                 val spoken = result.text.forSpokenPlayback()
@@ -34,6 +35,48 @@ class EducationTutor(
                         "I showed an educational diagram. Please remember this description."
                     )
                 )
+                history.addLast(ChatMessage(ChatRole.ASSISTANT, spoken))
+                trimHistory()
+                ChatResult.Success(spoken)
+            }
+            is ChatResult.Failure -> result
+        }
+    }
+
+    suspend fun solveMathPhoto(
+        jpegBase64: String,
+        outputLanguage: AppLanguage,
+        printedLabels: String = ""
+    ): ChatResult {
+        history.clear()
+        val messages = listOf(
+            ChatMessage(ChatRole.SYSTEM, TutorPrompts.mathPhotoSystem(outputLanguage)),
+            ChatMessage(
+                role = ChatRole.USER,
+                content = TutorPrompts.mathPhotoUser(printedLabels),
+                jpegBase64 = jpegBase64
+            )
+        )
+        return rememberSpoken(messages, "I showed a math problem. Please remember this solution.")
+    }
+
+    suspend fun solveMathSpeech(problem: String, outputLanguage: AppLanguage): ChatResult {
+        history.clear()
+        val messages = listOf(
+            ChatMessage(ChatRole.SYSTEM, TutorPrompts.mathSpokenSystem(outputLanguage)),
+            ChatMessage(ChatRole.USER, TutorPrompts.mathSpokenUser(problem))
+        )
+        return rememberSpoken(messages, problem.trim())
+    }
+
+    private suspend fun rememberSpoken(
+        messages: List<ChatMessage>,
+        historyUser: String
+    ): ChatResult {
+        return when (val result = provider.complete(messages)) {
+            is ChatResult.Success -> {
+                val spoken = result.text.forSpokenPlayback()
+                history.addLast(ChatMessage(ChatRole.USER, historyUser))
                 history.addLast(ChatMessage(ChatRole.ASSISTANT, spoken))
                 trimHistory()
                 ChatResult.Success(spoken)

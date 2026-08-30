@@ -444,6 +444,7 @@ fun HomeScreen(
             OutlinedButton(
                 onClick = {
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    viewModel.prepareGalleryPick()
                     openPageGallery()
                 },
                 modifier = Modifier
@@ -502,6 +503,7 @@ fun HomeScreen(
                 captureRequested = uiState.captureLiveFrame,
                 isListening = uiState.isListening,
                 isBusy = uiState.isBusy,
+                mathMode = uiState.liveCameraMathMode,
                 onCaptureConsumed = viewModel::onLiveCaptureConsumed,
                 onFrameCaptured = viewModel::onLiveFrameCaptured,
                 onCaptureFailed = viewModel::onLiveCaptureFailed,
@@ -512,6 +514,10 @@ fun HomeScreen(
                 onExplainDiagram = {
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     viewModel.requestDiagram()
+                },
+                onSolveMath = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    viewModel.requestMath()
                 },
                 onSpeak = {
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)

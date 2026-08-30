@@ -10,6 +10,7 @@ enum class EducationMode(
     ASK(R.string.mode_ask, R.string.mode_ask_desc),
     READ(R.string.mode_read, R.string.mode_read_desc),
     LEARN(R.string.mode_learn, R.string.mode_learn_desc),
+    MATH(R.string.mode_math, R.string.mode_math_desc),
     TRANSLATE(R.string.mode_translate, R.string.mode_translate_desc),
     QUIZ(R.string.mode_quiz, R.string.mode_quiz_desc),
     LIVE_TRANSLATE(R.string.mode_live_translate, R.string.mode_live_translate_desc),

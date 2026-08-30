@@ -8,6 +8,8 @@ sealed interface VoiceCommand {
     data object StopListening : VoiceCommand
     data object ShowPrivacy : VoiceCommand
     data object RepeatLast : VoiceCommand
+    data object AskLatestAnswer : VoiceCommand
+    data object ExplainMathSteps : VoiceCommand
     data object SpeakSlow : VoiceCommand
     data object SpeakNormal : VoiceCommand
     data object SwapLanguages : VoiceCommand
@@ -22,6 +24,8 @@ sealed interface VoiceCommand {
     data object ExplainPage : VoiceCommand
     data class TranslatePage(val output: AppLanguage? = null) : VoiceCommand
     data object ExplainDiagram : VoiceCommand
+    data object SolveMath : VoiceCommand
+    data class SolveSpoken(val problem: String) : VoiceCommand
     data class Heard(val text: String) : VoiceCommand
 }
 
@@ -54,10 +58,31 @@ object VoiceCommandParser {
                         "diagram"
                 )
             ) -> return VoiceCommand.ExplainDiagram
+            remainder.matches(
+                Regex(
+                    "(read and )?solve( this| that| it)?( problem| question| equation)?|" +
+                        "help me solve this|math(s)?( problem| mode)?"
+                )
+            ) -> return VoiceCommand.SolveMath
             remainder.matches(Regex("stop( listening)?|cancel|never mind")) ->
                 return VoiceCommand.StopListening
             remainder.contains("privacy") ->
                 return VoiceCommand.ShowPrivacy
+            remainder.matches(
+                Regex(
+                    "what('?s| is) the answer|tell me the answer|give me the answer|" +
+                        "say the answer|the answer please"
+                )
+            ) -> return VoiceCommand.AskLatestAnswer
+            remainder.matches(
+                Regex(
+                    "process|the process|explain( the)? process|show( the)? process|" +
+                        "working|the working|explain the working|" +
+                        "explain the steps|show the steps|how did you (solve|get) (that|it)|" +
+                        "the solution|explain the solution|why is that the answer|" +
+                        "explain( it| this| that)?"
+                )
+            ) -> return VoiceCommand.ExplainMathSteps
             remainder.matches(Regex("repeat( that| it)?|say that again|say it again")) ->
                 return VoiceCommand.RepeatLast
             remainder.matches(Regex("speak (slowly|slow)|slower|slow down")) ->
@@ -81,6 +106,13 @@ object VoiceCommandParser {
             remainder.matches(
                 Regex("read this( page)?|what('?s| is) written( on the board)?|what is on the board")
             ) -> return VoiceCommand.ReadPage
+        }
+
+        Regex("^(please )?solve (.+)$").find(remainder)?.let { match ->
+            val problem = match.groupValues[2].trim()
+            if (problem.isNotEmpty() && problem !in setOf("this", "that", "it")) {
+                return VoiceCommand.SolveSpoken(trimmed)
+            }
         }
 
         modeFrom(remainder)?.let { return VoiceCommand.SelectMode(it) }
@@ -194,6 +226,7 @@ object VoiceCommandParser {
             t.matches(Regex("live translate|classroom( translator)?")) ->
                 EducationMode.LIVE_TRANSLATE
             t.matches(Regex("translate")) -> EducationMode.TRANSLATE
+            t.matches(Regex("math|maths|mathematics")) -> EducationMode.MATH
             t.matches(Regex("quiz|test me|ask me questions|give me a quiz")) ->
                 EducationMode.QUIZ
             t.matches(Regex("camera|board")) -> EducationMode.CAMERA

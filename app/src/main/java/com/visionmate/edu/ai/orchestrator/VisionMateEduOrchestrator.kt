@@ -30,7 +30,9 @@ class VisionMateEduOrchestrator(
             return OrchestratorDecision(useTutor = true)
         }
         if (request.command is VoiceCommand.Heard) {
-            if (mode == EducationMode.ASK || mode == EducationMode.LEARN) {
+            if (mode == EducationMode.ASK || mode == EducationMode.LEARN ||
+                mode == EducationMode.MATH
+            ) {
                 return OrchestratorDecision(useTutor = true)
             }
             if (mode == EducationMode.READ || mode == EducationMode.TRANSLATE ||
@@ -58,6 +60,30 @@ class VisionMateEduOrchestrator(
             return ChatResult.Failure(FailureReason.OFFLINE)
         }
         return tutor.explainDiagram(jpegBase64, outputLanguage, printedLabels)
+    }
+
+    suspend fun solveMathPhoto(
+        jpegBase64: String,
+        outputLanguage: AppLanguage,
+        printedLabels: String = ""
+    ): ChatResult {
+        if (!aiConfigured) {
+            return ChatResult.Failure(FailureReason.NOT_CONFIGURED)
+        }
+        if (!networkStatus.isOnline()) {
+            return ChatResult.Failure(FailureReason.OFFLINE)
+        }
+        return tutor.solveMathPhoto(jpegBase64, outputLanguage, printedLabels)
+    }
+
+    suspend fun solveMathSpeech(problem: String, outputLanguage: AppLanguage): ChatResult {
+        if (!aiConfigured) {
+            return ChatResult.Failure(FailureReason.NOT_CONFIGURED)
+        }
+        if (!networkStatus.isOnline()) {
+            return ChatResult.Failure(FailureReason.OFFLINE)
+        }
+        return tutor.solveMathSpeech(problem, outputLanguage)
     }
 
     suspend fun translatePage(source: String, outputLanguage: AppLanguage): ChatResult {

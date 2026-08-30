@@ -13,6 +13,7 @@ import com.visionmate.edu.ai.provider.FailureReason
 import com.visionmate.edu.ai.provider.OpenAiCompatibleChatProvider
 import com.visionmate.edu.data.NetworkStatus
 import com.visionmate.edu.education.tutor.EducationTutor
+import com.visionmate.edu.education.tutor.MathReplyParser
 import com.visionmate.edu.ocr.DeviceImage
 import com.visionmate.edu.ocr.MediaStoreImages
 import com.visionmate.edu.ocr.MlKitOcrClient
@@ -51,6 +52,7 @@ data class HomeUiState(
     val showLiveCamera: Boolean = false,
     val captureLiveFrame: Boolean = false,
     val liveCameraDiagramMode: Boolean = false,
+    val liveCameraMathMode: Boolean = false,
     val showTranslateLanguagePicker: Boolean = false,
     val showDeviceGallery: Boolean = false,
     val galleryLoading: Boolean = false,
@@ -62,8 +64,9 @@ private enum class PageImagePurpose {
     SUMMARIZE,
     EXPLAIN,
     TRANSLATE,
-    DIAGRAM
-}
+        DIAGRAM,
+        MATH
+    }
 
 class HomeViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -104,6 +107,11 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     private var pendingPagePurpose = PageImagePurpose.READ
     private var capturePurpose = PageImagePurpose.READ
     private var afterTts: (() -> Unit)? = null
+    private var aiGeneration = 0
+    private var lastMathAnswer: String? = null
+    private var lastMathSteps: String? = null
+    private var pendingSpeakMathAnswer = false
+    private var pendingSpeakMathSteps = false
 
     private val _uiState = MutableStateFlow(
         HomeUiState(statusMessage = app.getString(R.string.status_ready))
@@ -120,8 +128,13 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
 
     fun startListening() {
         afterTts = null
-        tutorJob?.cancel()
-        ocrJob?.cancel()
+        val keepMath = _uiState.value.selectedMode == EducationMode.MATH ||
+            tutorJob?.isActive == true ||
+            lastMathAnswer != null
+        if (!keepMath) {
+            tutorJob?.cancel()
+            ocrJob?.cancel()
+        }
         ttsClient.stop()
         if (!speechClient.isAvailable()) {
             val message = app.getString(R.string.error_speech_unavailable)
@@ -129,11 +142,18 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             speakSystem(message)
             return
         }
+        val listeningMessage = if (keepMath && lastMathAnswer == null && tutorJob?.isActive == true) {
+            app.getString(R.string.status_math_listening_keep)
+        } else if (keepMath && lastMathAnswer != null) {
+            app.getString(R.string.status_math_listening_keep)
+        } else {
+            app.getString(R.string.status_listening)
+        }
         _uiState.update {
             it.copy(
                 isListening = true,
-                isBusy = false,
-                statusMessage = app.getString(R.string.status_listening)
+                isBusy = if (tutorJob?.isActive == true) it.isBusy else false,
+                statusMessage = listeningMessage
             )
         }
         speechClient.startListening(_uiState.value.inputLanguage.bcp47)
@@ -159,6 +179,10 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         }
         if (mode == EducationMode.TRANSLATE) {
             requestTranslate(askLanguage = true)
+            return
+        }
+        if (mode == EducationMode.MATH) {
+            requestMath()
             return
         }
         if (mode == EducationMode.LIVE_TRANSLATE) {
@@ -230,11 +254,13 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                 languageLabel(_uiState.value.outputLanguage)
             )
             PageImagePurpose.DIAGRAM -> app.getString(R.string.status_diagram_camera)
+            PageImagePurpose.MATH -> app.getString(R.string.status_math_camera)
             else -> app.getString(R.string.status_live_camera)
         }
         val mode = when (purpose) {
             PageImagePurpose.TRANSLATE -> EducationMode.TRANSLATE
             PageImagePurpose.DIAGRAM -> EducationMode.CAMERA
+            PageImagePurpose.MATH -> EducationMode.MATH
             else -> EducationMode.CAMERA
         }
         _uiState.update {
@@ -243,19 +269,26 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                 needsLiveCamera = true,
                 statusMessage = message,
                 captureLiveFrame = false,
-                liveCameraDiagramMode = purpose == PageImagePurpose.DIAGRAM
+                liveCameraDiagramMode = purpose == PageImagePurpose.DIAGRAM,
+                liveCameraMathMode = purpose == PageImagePurpose.MATH
             )
         }
         speakSystem(message)
     }
 
     fun openLiveCamera() {
-        val translating = pendingPagePurpose == PageImagePurpose.TRANSLATE
+        val nextMode = when (pendingPagePurpose) {
+            PageImagePurpose.TRANSLATE -> EducationMode.TRANSLATE
+            PageImagePurpose.MATH -> EducationMode.MATH
+            else -> EducationMode.CAMERA
+        }
         _uiState.update {
             it.copy(
                 showLiveCamera = true,
                 needsLiveCamera = false,
-                selectedMode = if (translating) EducationMode.TRANSLATE else EducationMode.CAMERA
+                selectedMode = nextMode,
+                liveCameraMathMode = pendingPagePurpose == PageImagePurpose.MATH,
+                liveCameraDiagramMode = pendingPagePurpose == PageImagePurpose.DIAGRAM
             )
         }
     }
@@ -287,6 +320,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         val mode = when (capturePurpose) {
             PageImagePurpose.TRANSLATE -> EducationMode.TRANSLATE
             PageImagePurpose.DIAGRAM -> EducationMode.CAMERA
+            PageImagePurpose.MATH -> EducationMode.MATH
             else -> EducationMode.READ
         }
         _uiState.update {
@@ -294,7 +328,8 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                 captureLiveFrame = true,
                 selectedMode = mode,
                 isBusy = false,
-                liveCameraDiagramMode = capturePurpose == PageImagePurpose.DIAGRAM
+                liveCameraDiagramMode = capturePurpose == PageImagePurpose.DIAGRAM,
+                liveCameraMathMode = capturePurpose == PageImagePurpose.MATH
             )
         }
     }
@@ -306,6 +341,15 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         requestLiveCameraFor(PageImagePurpose.DIAGRAM)
+    }
+
+    fun requestMath() {
+        _uiState.update { it.copy(selectedMode = EducationMode.MATH) }
+        if (_uiState.value.showLiveCamera) {
+            requestLiveCapture(PageImagePurpose.MATH)
+            return
+        }
+        requestLiveCameraFor(PageImagePurpose.MATH)
     }
 
     fun swapLanguages(resumeListening: Boolean? = null) {
@@ -449,8 +493,20 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun prepareGalleryPick() {
+        if (_uiState.value.selectedMode == EducationMode.MATH) {
+            pendingPagePurpose = PageImagePurpose.MATH
+            capturePurpose = PageImagePurpose.MATH
+        }
+    }
+
     fun onChoosePagePhoto() {
-        requestPageImage(PageImagePurpose.READ)
+        val purpose = if (_uiState.value.selectedMode == EducationMode.MATH) {
+            PageImagePurpose.MATH
+        } else {
+            PageImagePurpose.READ
+        }
+        requestPageImage(purpose)
     }
 
     fun onPagePickCancelled() {
@@ -468,6 +524,14 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         }
         if (capturePurpose == PageImagePurpose.DIAGRAM) {
             explainDiagramFromBitmap(bitmap)
+            return
+        }
+        if (capturePurpose == PageImagePurpose.MATH ||
+            _uiState.value.selectedMode == EducationMode.MATH
+        ) {
+            capturePurpose = PageImagePurpose.MATH
+            pendingPagePurpose = PageImagePurpose.MATH
+            solveMathFromBitmap(bitmap)
             return
         }
         ocrJob?.cancel()
@@ -512,6 +576,14 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             if (pendingPagePurpose == PageImagePurpose.DIAGRAM) {
                 capturePurpose = PageImagePurpose.DIAGRAM
                 explainDiagramFromBitmap(bitmap)
+                return@launch
+            }
+            if (pendingPagePurpose == PageImagePurpose.MATH ||
+                _uiState.value.selectedMode == EducationMode.MATH
+            ) {
+                capturePurpose = PageImagePurpose.MATH
+                pendingPagePurpose = PageImagePurpose.MATH
+                solveMathFromBitmap(bitmap)
                 return@launch
             }
             val scanning = app.getString(R.string.status_ocr_scanning)
@@ -606,6 +678,14 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                 _uiState.update { it.copy(isListening = false, lastHeard = text) }
                 onRepeatRequested()
             }
+            VoiceCommand.AskLatestAnswer -> {
+                _uiState.update { it.copy(isListening = false, lastHeard = text) }
+                speakLatestMathAnswer()
+            }
+            VoiceCommand.ExplainMathSteps -> {
+                _uiState.update { it.copy(isListening = false, lastHeard = text) }
+                speakMathSteps()
+            }
             VoiceCommand.SpeakSlow -> {
                 _uiState.update { it.copy(isListening = false, lastHeard = text) }
                 onSpeakSlowRequested()
@@ -693,7 +773,17 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                         outputLanguage = command.preferredOutput ?: it.outputLanguage
                     )
                 }
-                askTutor(command.text)
+                if (nextMode == EducationMode.MATH) {
+                    val spoken = command.text.lowercase()
+                    when {
+                        spoken.contains("process") || spoken.contains("step") ||
+                            spoken.startsWith("explain") -> speakMathSteps()
+                        looksLikeMathQuestion(command.text) -> solveSpokenMath(command.text)
+                        else -> speakLatestMathAnswer()
+                    }
+                } else {
+                    askTutor(command.text)
+                }
             }
             VoiceCommand.ReadPage -> {
                 _uiState.update {
@@ -727,6 +817,18 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 requestDiagram()
             }
+            VoiceCommand.SolveMath -> {
+                _uiState.update {
+                    it.copy(isListening = false, lastHeard = text, selectedMode = EducationMode.MATH)
+                }
+                requestMath()
+            }
+            is VoiceCommand.SolveSpoken -> {
+                _uiState.update {
+                    it.copy(isListening = false, lastHeard = text, selectedMode = EducationMode.MATH)
+                }
+                solveSpokenMath(command.problem)
+            }
             is VoiceCommand.TranslatePage -> {
                 _uiState.update {
                     it.copy(isListening = false, lastHeard = text, selectedMode = EducationMode.TRANSLATE)
@@ -754,6 +856,11 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                         pendingPagePurpose == PageImagePurpose.TRANSLATE
                     ) {
                         requestLiveCapture()
+                    } else if (
+                        _uiState.value.selectedMode == EducationMode.MATH ||
+                        pendingPagePurpose == PageImagePurpose.MATH
+                    ) {
+                        requestMath()
                     } else {
                         requestDiagram()
                     }
@@ -761,6 +868,12 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                     requestPageImage(PageImagePurpose.READ)
                 } else if (_uiState.value.selectedMode == EducationMode.TRANSLATE) {
                     requestTranslate(askLanguage = false)
+                } else if (_uiState.value.selectedMode == EducationMode.MATH) {
+                    if (looksLikeMathQuestion(command.text)) {
+                        solveSpokenMath(command.text)
+                    } else {
+                        speakLatestMathAnswer()
+                    }
                 } else if (decision.useTutor) {
                     askTutor(command.text)
                 } else {
@@ -777,11 +890,15 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         VoiceCommand.StopListening,
         VoiceCommand.ShowPrivacy,
         VoiceCommand.RepeatLast,
+        VoiceCommand.AskLatestAnswer,
+        VoiceCommand.ExplainMathSteps,
         VoiceCommand.SpeakSlow,
         VoiceCommand.SpeakNormal,
         VoiceCommand.SwapLanguages,
         VoiceCommand.WakeOnly,
         VoiceCommand.ExplainDiagram,
+        VoiceCommand.SolveMath,
+        is VoiceCommand.SolveSpoken,
         VoiceCommand.ReadPage,
         VoiceCommand.ExplainPage,
         VoiceCommand.SummarizePage,
@@ -850,7 +967,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun askTutor(studentUtterance: String) {
-        tutorJob?.cancel()
+        val generation = nextAiGeneration()
         tutorJob = viewModelScope.launch {
             val thinking = app.getString(R.string.status_thinking)
             _uiState.update { it.copy(isBusy = true, isListening = false, statusMessage = thinking) }
@@ -860,21 +977,104 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                     studentUtterance,
                     _uiState.value.outputLanguage
                 )) {
-                    is ChatResult.Success -> {
+                    is ChatResult.Success -> applyIfCurrent(generation) {
                         _uiState.update { it.copy(isBusy = false, statusMessage = result.text) }
                         speakTutor(result.text)
                     }
-                    is ChatResult.Failure -> {
+                    is ChatResult.Failure -> applyIfCurrent(generation) {
                         val message = messageForAiFailure(result.reason)
                         _uiState.update { it.copy(isBusy = false, statusMessage = message) }
                         speakSystem(message)
                     }
                 }
             } catch (cancelled: CancellationException) {
-                _uiState.update { it.copy(isBusy = false) }
+                applyIfCurrent(generation) {
+                    _uiState.update { it.copy(isBusy = false) }
+                }
                 throw cancelled
             }
         }
+    }
+
+    private fun nextAiGeneration(): Int {
+        tutorJob?.cancel()
+        ocrJob?.cancel()
+        aiGeneration += 1
+        return aiGeneration
+    }
+
+    private fun applyIfCurrent(generation: Int, block: () -> Unit) {
+        if (generation == aiGeneration) {
+            block()
+        }
+    }
+
+    private fun speakLatestMathAnswer() {
+        if (tutorJob?.isActive == true) {
+            pendingSpeakMathAnswer = true
+            val message = app.getString(R.string.status_math_answer_soon)
+            _uiState.update { it.copy(statusMessage = message) }
+            speakSystem(message)
+            return
+        }
+        val answer = lastMathAnswer
+        if (answer.isNullOrBlank()) {
+            val message = app.getString(R.string.status_math_no_question)
+            _uiState.update { it.copy(statusMessage = message) }
+            speakSystem(message)
+            return
+        }
+        _uiState.update { it.copy(statusMessage = answer) }
+        speakTutor(answer)
+    }
+
+    private fun speakMathSteps() {
+        if (tutorJob?.isActive == true) {
+            pendingSpeakMathSteps = true
+            val message = app.getString(R.string.status_math_answer_soon)
+            _uiState.update { it.copy(statusMessage = message) }
+            speakSystem(message)
+            return
+        }
+        val steps = lastMathSteps
+        if (steps.isNullOrBlank()) {
+            val message = app.getString(R.string.status_math_no_question)
+            _uiState.update { it.copy(statusMessage = message) }
+            speakSystem(message)
+            return
+        }
+        _uiState.update { it.copy(statusMessage = steps) }
+        speakTutor(steps)
+    }
+
+    private fun onMathSolved(raw: String) {
+        val parsed = MathReplyParser.parse(raw)
+        lastMathAnswer = parsed.answer.ifBlank { parsed.spokenAnswer(raw) }
+        lastMathSteps = parsed.steps.ifBlank { raw }
+        val shortReply = parsed.spokenAnswer(lastMathAnswer.orEmpty())
+        _uiState.update { it.copy(isBusy = false, statusMessage = shortReply) }
+        when {
+            pendingSpeakMathSteps -> {
+                pendingSpeakMathSteps = false
+                pendingSpeakMathAnswer = false
+                speakTutor(lastMathSteps.orEmpty())
+            }
+            pendingSpeakMathAnswer -> {
+                pendingSpeakMathAnswer = false
+                speakTutor(lastMathAnswer.orEmpty())
+            }
+            else -> speakTutor(shortReply)
+        }
+    }
+
+    private fun looksLikeMathQuestion(text: String): Boolean {
+        val t = text.lowercase()
+        if (t.any { it.isDigit() }) return true
+        val clues = listOf(
+            "equals", "plus", "minus", "times", "divided", "square",
+            "fraction", "percent", "algebra", "equation"
+        )
+        return clues.any { t.contains(it) } || t.contains("=")
     }
 
     private fun promptForMode(mode: EducationMode): String = when (mode) {
@@ -882,6 +1082,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         EducationMode.ASK -> app.getString(R.string.status_ask_ready)
         EducationMode.READ -> app.getString(R.string.status_read_ready)
         EducationMode.CAMERA -> app.getString(R.string.status_live_camera)
+        EducationMode.MATH -> app.getString(R.string.status_math_ready)
         EducationMode.TRANSLATE -> app.getString(
             R.string.status_translate_ready,
             languageLabel(_uiState.value.outputLanguage)
@@ -896,10 +1097,15 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun requestPageImage(purpose: PageImagePurpose) {
         pendingPagePurpose = purpose
+        capturePurpose = purpose
         val message = app.getString(R.string.status_choose_page_photo)
         _uiState.update {
             it.copy(
-                selectedMode = EducationMode.READ,
+                selectedMode = if (purpose == PageImagePurpose.MATH) {
+                    EducationMode.MATH
+                } else {
+                    EducationMode.READ
+                },
                 needsPageImage = true,
                 statusMessage = message
             )
@@ -919,6 +1125,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             PageImagePurpose.READ -> speakPage(page)
             PageImagePurpose.TRANSLATE -> speakOrTranslatePage(page)
             PageImagePurpose.DIAGRAM -> requestDiagram()
+            PageImagePurpose.MATH -> solveSpokenMath(page.fullText)
         }
     }
 
@@ -943,6 +1150,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             PageImagePurpose.EXPLAIN -> askTutor(app.getString(R.string.tutor_explain_page, page.fullText.take(3500)))
             PageImagePurpose.TRANSLATE -> speakOrTranslatePage(page)
             PageImagePurpose.DIAGRAM -> requestDiagram()
+            PageImagePurpose.MATH -> solveSpokenMath(page.fullText)
         }
     }
 
@@ -993,6 +1201,87 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                 }
             } catch (cancelled: CancellationException) {
                 _uiState.update { it.copy(isBusy = false) }
+                throw cancelled
+            }
+        }
+    }
+
+    private fun solveMathFromBitmap(bitmap: Bitmap) {
+        val generation = nextAiGeneration()
+        tutorJob = viewModelScope.launch {
+            val looking = app.getString(R.string.status_math_solving)
+            _uiState.update { it.copy(isBusy = true, isListening = false, statusMessage = looking) }
+            speakSystem(looking)
+            val working = withContext(Dispatchers.IO) {
+                PageImageLoader.softwareArgbCopy(bitmap)
+            }
+            if (working !== bitmap) {
+                bitmap.recycle()
+            }
+            val jpeg = withContext(Dispatchers.IO) {
+                PageImageLoader.toVisionJpegBase64(working)
+            }
+            val printedLabels = withContext(Dispatchers.IO) {
+                ocrClient.recognize(working, _uiState.value.inputLanguage)
+                    .getOrNull()
+                    ?.fullText
+                    .orEmpty()
+            }
+            working.recycle()
+            if (jpeg.isNullOrBlank()) {
+                val message = app.getString(R.string.error_diagram_prepare)
+                _uiState.update { it.copy(isBusy = false, statusMessage = message) }
+                speakSystem(message)
+                return@launch
+            }
+            try {
+                when (val result = orchestrator.solveMathPhoto(
+                    jpeg,
+                    _uiState.value.outputLanguage,
+                    printedLabels
+                )) {
+                    is ChatResult.Success -> applyIfCurrent(generation) {
+                        onMathSolved(result.text)
+                    }
+                    is ChatResult.Failure -> applyIfCurrent(generation) {
+                        val message = messageForAiFailure(result.reason)
+                        _uiState.update { it.copy(isBusy = false, statusMessage = message) }
+                        speakSystem(message)
+                    }
+                }
+            } catch (cancelled: CancellationException) {
+                applyIfCurrent(generation) {
+                    _uiState.update { it.copy(isBusy = false) }
+                }
+                throw cancelled
+            }
+        }
+    }
+
+    private fun solveSpokenMath(problem: String) {
+        val generation = nextAiGeneration()
+        tutorJob = viewModelScope.launch {
+            val thinking = app.getString(R.string.status_math_solving)
+            _uiState.update { it.copy(isBusy = true, isListening = false, statusMessage = thinking) }
+            speakSystem(thinking)
+            try {
+                when (val result = orchestrator.solveMathSpeech(
+                    problem,
+                    _uiState.value.outputLanguage
+                )) {
+                    is ChatResult.Success -> applyIfCurrent(generation) {
+                        onMathSolved(result.text)
+                    }
+                    is ChatResult.Failure -> applyIfCurrent(generation) {
+                        val message = messageForAiFailure(result.reason)
+                        _uiState.update { it.copy(isBusy = false, statusMessage = message) }
+                        speakSystem(message)
+                    }
+                }
+            } catch (cancelled: CancellationException) {
+                applyIfCurrent(generation) {
+                    _uiState.update { it.copy(isBusy = false) }
+                }
                 throw cancelled
             }
         }

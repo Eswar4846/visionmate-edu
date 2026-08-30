@@ -49,11 +49,13 @@ fun LiveCameraScreen(
     captureRequested: Boolean,
     isListening: Boolean,
     isBusy: Boolean,
+    mathMode: Boolean,
     onCaptureConsumed: () -> Unit,
     onFrameCaptured: (android.graphics.Bitmap) -> Unit,
     onCaptureFailed: () -> Unit,
     onReadPage: () -> Unit,
     onExplainDiagram: () -> Unit,
+    onSolveMath: () -> Unit,
     onSpeak: () -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier
@@ -74,7 +76,7 @@ fun LiveCameraScreen(
 
     fun captureFrame() {
         val executor = ContextCompat.getMainExecutor(context)
-        val file = File(context.cacheDir, "visionmate_capture.jpg")
+        val file = File(context.cacheDir, "visionmate_capture_${System.nanoTime()}.jpg")
         val options = ImageCapture.OutputFileOptions.Builder(file).build()
         controller.takePicture(
             options,
@@ -131,41 +133,76 @@ fun LiveCameraScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text(
-                text = stringResource(R.string.live_camera_hint),
+                text = stringResource(
+                    if (mathMode) R.string.live_camera_math_hint else R.string.live_camera_hint
+                ),
                 style = MaterialTheme.typography.bodyLarge,
                 color = VisionMateGold
             )
             FilledTonalButton(
-                onClick = onExplainDiagram,
+                onClick = if (mathMode) onSolveMath else onExplainDiagram,
                 enabled = !isBusy,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(64.dp),
+                    .height(56.dp),
                 colors = ButtonDefaults.filledTonalButtonColors(
                     containerColor = VisionMateCyan,
                     contentColor = MaterialTheme.colorScheme.onPrimary
                 )
             ) {
                 Text(
-                    text = stringResource(R.string.live_camera_diagram_button),
+                    text = stringResource(
+                        if (mathMode) {
+                            R.string.live_camera_math_button
+                        } else {
+                            R.string.live_camera_diagram_button
+                        }
+                    ),
                     style = MaterialTheme.typography.labelLarge
                 )
             }
-            FilledTonalButton(
-                onClick = onReadPage,
-                enabled = !isBusy,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(64.dp),
-                colors = ButtonDefaults.filledTonalButtonColors(
-                    containerColor = VisionMateGold,
-                    contentColor = MaterialTheme.colorScheme.onPrimary
-                )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Text(
-                    text = stringResource(R.string.live_camera_read_button),
-                    style = MaterialTheme.typography.labelLarge
-                )
+                FilledTonalButton(
+                    onClick = if (mathMode) onExplainDiagram else onSolveMath,
+                    enabled = !isBusy,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(56.dp),
+                    colors = ButtonDefaults.filledTonalButtonColors(
+                        containerColor = VisionMateGold,
+                        contentColor = MaterialTheme.colorScheme.onPrimary
+                    )
+                ) {
+                    Text(
+                        text = stringResource(
+                            if (mathMode) {
+                                R.string.live_camera_diagram_button
+                            } else {
+                                R.string.live_camera_math_button
+                            }
+                        ),
+                        style = MaterialTheme.typography.labelLarge
+                    )
+                }
+                FilledTonalButton(
+                    onClick = onReadPage,
+                    enabled = !isBusy,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(56.dp),
+                    colors = ButtonDefaults.filledTonalButtonColors(
+                        containerColor = VisionMateGold,
+                        contentColor = MaterialTheme.colorScheme.onPrimary
+                    )
+                ) {
+                    Text(
+                        text = stringResource(R.string.live_camera_read_button),
+                        style = MaterialTheme.typography.labelLarge
+                    )
+                }
             }
             Row(
                 modifier = Modifier.fillMaxWidth(),

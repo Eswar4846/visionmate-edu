@@ -74,6 +74,8 @@ class OpenAiCompatibleChatProvider(
                     ChatResult.Success(text)
                 }
             }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
         } catch (_: SocketTimeoutException) {
             ChatResult.Failure(FailureReason.TIMEOUT)
         } catch (_: IOException) {
