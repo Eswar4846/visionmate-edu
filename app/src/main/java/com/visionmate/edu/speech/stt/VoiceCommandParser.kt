@@ -19,6 +19,7 @@ sealed interface VoiceCommand {
     data object ReadNextParagraph : VoiceCommand
     data object SummarizePage : VoiceCommand
     data object ExplainPage : VoiceCommand
+    data class TranslatePage(val output: AppLanguage? = null) : VoiceCommand
     data class Heard(val text: String) : VoiceCommand
 }
 
@@ -32,6 +33,12 @@ object VoiceCommandParser {
         remainder = remainder.trim(' ', ',', '.', '!', '?', ':')
 
         if (remainder.isEmpty()) return VoiceCommand.WakeOnly
+
+        Regex("^translate (this |the )?(page )?(to|into|in) (.+)$").find(remainder)?.let { match ->
+            languageFromName(match.groupValues.last())?.let {
+                return VoiceCommand.TranslatePage(it)
+            }
+        }
 
         when {
             remainder.matches(Regex("stop( listening)?|cancel|never mind")) ->
@@ -50,6 +57,9 @@ object VoiceCommandParser {
                 return VoiceCommand.SummarizePage
             remainder.matches(Regex("explain (this |the )?(page|chapter)")) ->
                 return VoiceCommand.ExplainPage
+            remainder.matches(
+                Regex("translate this( page)?|translate the page|translate it")
+            ) -> return VoiceCommand.TranslatePage()
             remainder.matches(
                 Regex("read this( page)?|what('?s| is) written( on the board)?|what is on the board")
             ) -> return VoiceCommand.ReadPage
@@ -118,7 +128,7 @@ object VoiceCommandParser {
                 return VoiceCommand.SetInputLanguage(it)
             }
         }
-        languageFromName(text)?.let { return VoiceCommand.SetBothLanguages(it) }
+        languageFromName(text)?.let { return VoiceCommand.SetInputLanguage(it) }
         Regex("^in (.+)$").find(text)?.let { match ->
             languageFromName(match.groupValues[1])?.let {
                 return VoiceCommand.SetOutputLanguage(it, reexplain = true)

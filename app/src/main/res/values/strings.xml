@@ -25,6 +25,17 @@
     <string name="live_camera_read_button">Read this page</string>
     <string name="live_camera_close">Close camera</string>
     <string name="error_live_camera_capture">I could not capture that page. Hold steady and try Read this page again.</string>
+    <string name="status_translate_ready">Translate mode. I will translate a page into %1$s. Say translate this, or point the camera at the page.</string>
+    <string name="status_translate_capture">Point the camera at the page. Tap Read this page, and I will translate into %1$s. I will not save the photo.</string>
+    <string name="status_translating">Translating the page into %1$s. Please wait.</string>
+    <string name="status_translate_same_language">This page already looks like %1$s. I will read it.</string>
+    <string name="status_choose_translate_language">Choose the language to translate into: English, Telugu, Tamil, or Hindi.</string>
+    <string name="translate_language_title">Translate into</string>
+    <string name="translate_language_body">The page will be translated into the language you tap. It will not always be Telugu.</string>
+    <string name="translate_language_cancel">Cancel</string>
+    <string name="reply_language_heading">Reply in</string>
+    <string name="reply_language_choice">Reply in %1$s</string>
+    <string name="translate_page_button">Translate this page</string>
     <string name="take_page_photo_button">Live page camera</string>
     <string name="status_choose_page_photo">Allow photos, then tap your JPG in VisionMate. You can also take a page photo or choose any file.</string>
     <string name="choose_page_button">Choose gallery photo</string>
@@ -94,7 +105,7 @@
     <string name="mode_selected">%1$s selected. This feature will be connected in a later phase.</string>
     <string name="privacy_title">Privacy</string>
     <string name="privacy_button">Privacy information</string>
-    <string name="privacy_body">VisionMate EDU uses the microphone only when you tap Speak. It does not record in the background and does not secretly record classrooms. The live camera is used only while you keep it open. A page frame is used for on-device OCR when you tap Read this page, and is not stored. Speech recognition and text-to-speech use on-device system engines. The AI tutor sends your question text to an AI API only when you ask to learn, ask a question, or summarize a page. Do not put production secrets in the app; use a backend in production.</string>
+    <string name="privacy_body">VisionMate EDU uses the microphone only when you tap Speak. It does not record in the background and does not secretly record classrooms. The live camera is used only while you keep it open. A page frame is used for on-device OCR when you tap Read this page, and is not stored. Speech recognition and text-to-speech use on-device system engines. The AI tutor sends your question text to an AI API when you ask to learn, ask a question, summarize a page, or translate a page. Do not put production secrets in the app; use a backend in production.</string>
     <string name="privacy_close">Close privacy information</string>
     <string name="voice_first_hint">Voice is the primary way to use VisionMate. Buttons are optional shortcuts.</string>
     <string name="repeat_button">Repeat</string>

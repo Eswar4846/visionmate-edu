@@ -212,6 +212,30 @@ fun HomeScreen(
                     .padding(top = 8.dp)
                     .semantics { contentDescription = languageSummary }
             )
+            Text(
+                text = stringResource(R.string.reply_language_heading),
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onBackground,
+                modifier = Modifier.padding(top = 12.dp)
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                AppLanguage.entries.forEach { language ->
+                    LanguageChip(
+                        language = language,
+                        selected = uiState.outputLanguage == language,
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            viewModel.onOutputLanguageSelected(language)
+                        },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
 
             Spacer(modifier = Modifier.height(20.dp))
 
@@ -384,6 +408,25 @@ fun HomeScreen(
             OutlinedButton(
                 onClick = {
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    viewModel.requestTranslate()
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(56.dp),
+                border = BorderStroke(2.dp, VisionMateGold)
+            ) {
+                Text(
+                    text = stringResource(R.string.translate_page_button),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = VisionMateGold
+                )
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            OutlinedButton(
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     openPageGallery()
                 },
                 modifier = Modifier
@@ -482,6 +525,41 @@ fun HomeScreen(
             )
         }
 
+            if (uiState.showTranslateLanguagePicker) {
+                AlertDialog(
+                    onDismissRequest = viewModel::hideTranslateLanguagePicker,
+                    title = { Text(stringResource(R.string.translate_language_title)) },
+                    text = {
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Text(stringResource(R.string.translate_language_body))
+                            AppLanguage.entries.forEach { language ->
+                                OutlinedButton(
+                                    onClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        viewModel.onTranslateLanguagePicked(language)
+                                    },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(56.dp),
+                                    border = BorderStroke(2.dp, VisionMateGold)
+                                ) {
+                                    Text(
+                                        text = stringResource(languageNameRes(language)),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = VisionMateGold
+                                    )
+                                }
+                            }
+                        }
+                    },
+                    confirmButton = {
+                        TextButton(onClick = viewModel::hideTranslateLanguagePicker) {
+                            Text(stringResource(R.string.translate_language_cancel))
+                        }
+                    }
+                )
+            }
+
             if (uiState.showPrivacy) {
                 AlertDialog(
                     onDismissRequest = viewModel::hidePrivacy,
@@ -526,6 +604,42 @@ private fun ModeButton(
     ) {
         Text(
             text = stringResource(mode.labelRes),
+            style = MaterialTheme.typography.labelLarge,
+            textAlign = TextAlign.Center
+        )
+    }
+}
+
+@Composable
+private fun LanguageChip(
+    language: AppLanguage,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val name = stringResource(languageNameRes(language))
+    val description = stringResource(R.string.reply_language_choice, name)
+    OutlinedButton(
+        onClick = onClick,
+        modifier = modifier
+            .height(56.dp)
+            .semantics { contentDescription = description },
+        border = BorderStroke(
+            width = if (selected) 3.dp else 2.dp,
+            color = if (selected) MaterialTheme.colorScheme.secondary else VisionMateGold
+        ),
+        colors = ButtonDefaults.outlinedButtonColors(
+            containerColor = if (selected) {
+                MaterialTheme.colorScheme.surfaceVariant
+            } else {
+                MaterialTheme.colorScheme.surface
+            },
+            contentColor = MaterialTheme.colorScheme.onSurface
+        ),
+        contentPadding = PaddingValues(horizontal = 4.dp)
+    ) {
+        Text(
+            text = name,
             style = MaterialTheme.typography.labelLarge,
             textAlign = TextAlign.Center
         )

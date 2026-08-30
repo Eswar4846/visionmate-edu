@@ -50,6 +50,7 @@ data class HomeUiState(
     val needsLiveCamera: Boolean = false,
     val showLiveCamera: Boolean = false,
     val captureLiveFrame: Boolean = false,
+    val showTranslateLanguagePicker: Boolean = false,
     val showDeviceGallery: Boolean = false,
     val galleryLoading: Boolean = false,
     val galleryImages: List<DeviceImage> = emptyList()
@@ -58,7 +59,8 @@ data class HomeUiState(
 private enum class PageImagePurpose {
     READ,
     SUMMARIZE,
-    EXPLAIN
+    EXPLAIN,
+    TRANSLATE
 }
 
 class HomeViewModel(application: Application) : AndroidViewModel(application) {
@@ -147,6 +149,10 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             requestLiveCamera()
             return
         }
+        if (mode == EducationMode.TRANSLATE) {
+            requestTranslate(askLanguage = true)
+            return
+        }
         closeLiveCamera()
         val message = promptForMode(mode)
         _uiState.update { it.copy(selectedMode = mode, statusMessage = message) }
@@ -200,12 +206,21 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update { it.copy(needsLiveCamera = false) }
     }
 
-    fun requestLiveCamera() {
+    private fun requestLiveCameraFor(purpose: PageImagePurpose) {
+        pendingPagePurpose = purpose
         closeDeviceGallery()
-        val message = app.getString(R.string.status_live_camera)
+        val translating = purpose == PageImagePurpose.TRANSLATE
+        val message = if (translating) {
+            app.getString(
+                R.string.status_translate_capture,
+                languageLabel(_uiState.value.outputLanguage)
+            )
+        } else {
+            app.getString(R.string.status_live_camera)
+        }
         _uiState.update {
             it.copy(
-                selectedMode = EducationMode.CAMERA,
+                selectedMode = if (translating) EducationMode.TRANSLATE else EducationMode.CAMERA,
                 needsLiveCamera = true,
                 statusMessage = message,
                 captureLiveFrame = false
@@ -215,11 +230,12 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun openLiveCamera() {
+        val translating = pendingPagePurpose == PageImagePurpose.TRANSLATE
         _uiState.update {
             it.copy(
                 showLiveCamera = true,
                 needsLiveCamera = false,
-                selectedMode = EducationMode.CAMERA
+                selectedMode = if (translating) EducationMode.TRANSLATE else EducationMode.CAMERA
             )
         }
     }
@@ -238,8 +254,74 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         if (_uiState.value.isListening) {
             stopListening(null, speak = false)
         }
-        pendingPagePurpose = PageImagePurpose.READ
-        _uiState.update { it.copy(captureLiveFrame = true, selectedMode = EducationMode.READ) }
+        val mode = if (pendingPagePurpose == PageImagePurpose.TRANSLATE) {
+            EducationMode.TRANSLATE
+        } else {
+            EducationMode.READ
+        }
+        _uiState.update { it.copy(captureLiveFrame = true, selectedMode = mode) }
+    }
+
+    fun onInputLanguageSelected(language: AppLanguage) {
+        val message = app.getString(R.string.status_input_language_set, languageLabel(language))
+        _uiState.update {
+            it.copy(inputLanguage = language, statusMessage = message)
+        }
+        speakSystem(message)
+    }
+
+    fun onOutputLanguageSelected(language: AppLanguage) {
+        val message = app.getString(R.string.status_output_language_set, languageLabel(language))
+        _uiState.update {
+            it.copy(outputLanguage = language, statusMessage = message)
+        }
+        speakSystem(message)
+    }
+
+    fun hideTranslateLanguagePicker() {
+        _uiState.update { it.copy(showTranslateLanguagePicker = false) }
+    }
+
+    fun onTranslateLanguagePicked(language: AppLanguage) {
+        _uiState.update {
+            it.copy(
+                showTranslateLanguagePicker = false,
+                outputLanguage = language,
+                selectedMode = EducationMode.TRANSLATE
+            )
+        }
+        startTranslate()
+    }
+
+    fun requestTranslate(askLanguage: Boolean = true) {
+        _uiState.update { it.copy(selectedMode = EducationMode.TRANSLATE) }
+        if (askLanguage) {
+            val message = app.getString(R.string.status_choose_translate_language)
+            _uiState.update {
+                it.copy(showTranslateLanguagePicker = true, statusMessage = message)
+            }
+            speakSystem(message)
+            return
+        }
+        startTranslate()
+    }
+
+    private fun startTranslate() {
+        if (_uiState.value.showLiveCamera) {
+            pendingPagePurpose = PageImagePurpose.TRANSLATE
+            requestLiveCapture()
+            return
+        }
+        val page = pageText
+        if (page != null && page.isReadable) {
+            speakOrTranslatePage(page)
+            return
+        }
+        requestLiveCameraFor(PageImagePurpose.TRANSLATE)
+    }
+
+    fun requestLiveCamera() {
+        requestLiveCameraFor(PageImagePurpose.READ)
     }
 
     fun onLiveCaptureConsumed() {
@@ -468,12 +550,16 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                     )
                 }
                 if (command.reexplain) {
-                    askTutor(
-                        app.getString(
-                            R.string.tutor_reexplain_in_language,
-                            command.language.englishName
+                    if (_uiState.value.selectedMode == EducationMode.TRANSLATE) {
+                        requestTranslate(askLanguage = false)
+                    } else {
+                        askTutor(
+                            app.getString(
+                                R.string.tutor_reexplain_in_language,
+                                command.language.englishName
+                            )
                         )
-                    )
+                    }
                 } else {
                     val message = app.getString(
                         R.string.status_output_language_set,
@@ -537,6 +623,17 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 summarizeOrCapture(PageImagePurpose.EXPLAIN)
             }
+            is VoiceCommand.TranslatePage -> {
+                _uiState.update {
+                    it.copy(isListening = false, lastHeard = text, selectedMode = EducationMode.TRANSLATE)
+                }
+                if (command.output != null) {
+                    _uiState.update { it.copy(outputLanguage = command.output) }
+                    requestTranslate(askLanguage = false)
+                } else {
+                    requestTranslate(askLanguage = true)
+                }
+            }
             is VoiceCommand.Heard -> {
                 val decision = orchestrator.decide(
                     OrchestratorRequest(
@@ -552,6 +649,8 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                     requestLiveCapture()
                 } else if (_uiState.value.selectedMode == EducationMode.READ) {
                     requestPageImage(PageImagePurpose.READ)
+                } else if (_uiState.value.selectedMode == EducationMode.TRANSLATE) {
+                    requestTranslate(askLanguage = false)
                 } else if (decision.useTutor) {
                     askTutor(command.text)
                 } else {
@@ -597,6 +696,10 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         EducationMode.ASK -> app.getString(R.string.status_ask_ready)
         EducationMode.READ -> app.getString(R.string.status_read_ready)
         EducationMode.CAMERA -> app.getString(R.string.status_live_camera)
+        EducationMode.TRANSLATE -> app.getString(
+            R.string.status_translate_ready,
+            languageLabel(_uiState.value.outputLanguage)
+        )
         else -> app.getString(R.string.status_voice_mode_selected, app.getString(mode.labelRes))
     }
 
@@ -623,6 +726,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             PageImagePurpose.SUMMARIZE -> askTutor(app.getString(R.string.tutor_summarize_page, page.fullText.take(3500)))
             PageImagePurpose.EXPLAIN -> askTutor(app.getString(R.string.tutor_explain_page, page.fullText.take(3500)))
             PageImagePurpose.READ -> speakPage(page)
+            PageImagePurpose.TRANSLATE -> speakOrTranslatePage(page)
         }
     }
 
@@ -635,11 +739,60 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         }
         pageText = page
         paragraphIndex = 0
-        _uiState.update { it.copy(isBusy = false, selectedMode = EducationMode.READ) }
+        val mode = if (pendingPagePurpose == PageImagePurpose.TRANSLATE) {
+            EducationMode.TRANSLATE
+        } else {
+            EducationMode.READ
+        }
+        _uiState.update { it.copy(isBusy = false, selectedMode = mode) }
         when (pendingPagePurpose) {
             PageImagePurpose.READ -> speakPage(page)
             PageImagePurpose.SUMMARIZE -> askTutor(app.getString(R.string.tutor_summarize_page, page.fullText.take(3500)))
             PageImagePurpose.EXPLAIN -> askTutor(app.getString(R.string.tutor_explain_page, page.fullText.take(3500)))
+            PageImagePurpose.TRANSLATE -> speakOrTranslatePage(page)
+        }
+    }
+
+    private fun speakOrTranslatePage(page: PageText) {
+        val output = _uiState.value.outputLanguage
+        val sourceLanguage = scriptLanguage(page.fullText)
+        if (sourceLanguage == output) {
+            val message = app.getString(
+                R.string.status_translate_same_language,
+                languageLabel(output)
+            )
+            _uiState.update { it.copy(statusMessage = message) }
+            speakPage(page)
+            return
+        }
+        translatePageWithAi(page, output)
+    }
+
+    private fun translatePageWithAi(page: PageText, output: AppLanguage) {
+        tutorJob?.cancel()
+        tutorJob = viewModelScope.launch {
+            val thinking = app.getString(
+                R.string.status_translating,
+                languageLabel(output)
+            )
+            _uiState.update { it.copy(isBusy = true, isListening = false, statusMessage = thinking) }
+            speakSystem(thinking)
+            try {
+                when (val result = orchestrator.translatePage(page.fullText, output)) {
+                    is ChatResult.Success -> {
+                        _uiState.update { it.copy(isBusy = false, statusMessage = result.text) }
+                        speakTutor(result.text)
+                    }
+                    is ChatResult.Failure -> {
+                        val message = messageForAiFailure(result.reason)
+                        _uiState.update { it.copy(isBusy = false, statusMessage = message) }
+                        speakSystem(message)
+                    }
+                }
+            } catch (cancelled: CancellationException) {
+                _uiState.update { it.copy(isBusy = false) }
+                throw cancelled
+            }
         }
     }
 

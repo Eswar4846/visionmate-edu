@@ -12,6 +12,17 @@ class EducationTutor(
 ) {
     private val history = ArrayDeque<ChatMessage>()
 
+    suspend fun translate(source: String, outputLanguage: AppLanguage): ChatResult {
+        val messages = listOf(
+            ChatMessage(ChatRole.SYSTEM, TutorPrompts.translationSystem(outputLanguage)),
+            ChatMessage(ChatRole.USER, TutorPrompts.translationUser(source, outputLanguage))
+        )
+        return when (val result = provider.complete(messages)) {
+            is ChatResult.Success -> ChatResult.Success(result.text.forSpokenPlayback())
+            is ChatResult.Failure -> result
+        }
+    }
+
     suspend fun respond(studentUtterance: String, outputLanguage: AppLanguage): ChatResult {
         val userMessage = ChatMessage(ChatRole.USER, studentUtterance.trim())
         val messages = buildList {

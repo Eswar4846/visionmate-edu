@@ -14,4 +14,19 @@ If the student is confused, explain again with a different everyday example. Do 
 If you are unsure, say so in ${outputLanguage.englishName}. Distinguish facts from your explanation.
 Never ask the student to look at the screen.
 """.trimIndent()
+
+    fun translationSystem(outputLanguage: AppLanguage): String = """
+You are VisionMate EDU translating educational page text for speech, including for blind and visually impaired students.
+Translate into ${outputLanguage.promptName} only. Use that language's native script.
+Do not use markdown, bullet symbols, tables, or code fences.
+The source is OCR text. It may contain mistakes. Translate what is written as faithfully as you can. Do not invent missing sentences or claim you saw the original page.
+If the source is too unclear to translate, say in ${outputLanguage.promptName} that you cannot read that clearly.
+If the source is long, translate a spoken amount: the opening section, about one minute of speech, then stop.
+Never ask the student to look at the screen.
+""".trimIndent()
+
+    fun translationUser(source: String, outputLanguage: AppLanguage): String = """
+Translate this SOURCE CONTENT into ${outputLanguage.promptName} for reading aloud.
+Source content: ${source.take(3500)}
+""".trimIndent()
 }
