@@ -12,6 +12,7 @@ sealed interface VoiceCommand {
     data object SpeakNormal : VoiceCommand
     data class SelectMode(val mode: EducationMode) : VoiceCommand
     data class SetInputLanguage(val language: AppLanguage) : VoiceCommand
+    data class TutorUtterance(val text: String) : VoiceCommand
     data class Heard(val text: String) : VoiceCommand
 }
 
@@ -41,6 +42,9 @@ object VoiceCommandParser {
 
         modeFrom(remainder)?.let { return VoiceCommand.SelectMode(it) }
         languageSwitchFrom(remainder)?.let { return VoiceCommand.SetInputLanguage(it) }
+        if (isTutorUtterance(remainder)) {
+            return VoiceCommand.TutorUtterance(trimmed)
+        }
 
         return VoiceCommand.Heard(trimmed)
     }
@@ -82,23 +86,41 @@ object VoiceCommandParser {
         }
     }
 
-    private fun modeFrom(text: String): EducationMode? = when {
-        text.contains("live translate") ||
-            text.contains("classroom") ||
-            text.contains("teacher said") -> EducationMode.LIVE_TRANSLATE
-        text.contains("translate") -> EducationMode.TRANSLATE
-        text.contains("quiz") ||
-            text.contains("test me") ||
-            text.contains("ask me questions") ||
-            text.contains("give me a quiz") -> EducationMode.QUIZ
-        text.contains("camera") ||
-            text.contains("diagram") ||
-            text.contains("board") -> EducationMode.CAMERA
-        text.contains("read") -> EducationMode.READ
-        text.contains("learn") ||
-            text.contains("teach") -> EducationMode.LEARN
-        text.contains("ask") ||
-            text.contains("question") -> EducationMode.ASK
-        else -> null
+    private fun isTutorUtterance(text: String): Boolean {
+        val starters = listOf(
+            "teach me",
+            "teach ",
+            "explain",
+            "what is",
+            "what are",
+            "what's",
+            "whats",
+            "tell me about",
+            "define ",
+            "help me understand",
+            "i don't understand",
+            "i dont understand",
+            "make it easier",
+            "give me an example",
+            "give me another example"
+        )
+        return starters.any { text.startsWith(it) } ||
+            text.startsWith("learn ")
+    }
+
+    private fun modeFrom(text: String): EducationMode? {
+        val t = text.trim()
+        return when {
+            t.matches(Regex("live translate|classroom( translator)?")) ->
+                EducationMode.LIVE_TRANSLATE
+            t.matches(Regex("translate")) -> EducationMode.TRANSLATE
+            t.matches(Regex("quiz|test me|ask me questions|give me a quiz")) ->
+                EducationMode.QUIZ
+            t.matches(Regex("camera|diagram|board")) -> EducationMode.CAMERA
+            t.matches(Regex("read( this)?")) -> EducationMode.READ
+            t.matches(Regex("learn|teach")) -> EducationMode.LEARN
+            t.matches(Regex("ask")) -> EducationMode.ASK
+            else -> null
+        }
     }
 }

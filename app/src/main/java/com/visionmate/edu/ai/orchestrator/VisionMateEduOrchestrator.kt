@@ -1,0 +1,52 @@
+package com.visionmate.edu.ai.orchestrator
+
+import com.visionmate.edu.ai.provider.ChatResult
+import com.visionmate.edu.ai.provider.FailureReason
+import com.visionmate.edu.data.NetworkStatus
+import com.visionmate.edu.education.tutor.EducationTutor
+import com.visionmate.edu.speech.stt.VoiceCommand
+import com.visionmate.edu.ui.home.EducationMode
+
+data class OrchestratorRequest(
+    val transcript: String,
+    val command: VoiceCommand,
+    val selectedMode: EducationMode?
+)
+
+data class OrchestratorDecision(
+    val useTutor: Boolean,
+    val deferredFeature: Boolean = false
+)
+
+class VisionMateEduOrchestrator(
+    private val tutor: EducationTutor,
+    private val networkStatus: NetworkStatus,
+    private val aiConfigured: Boolean
+) {
+    fun decide(request: OrchestratorRequest): OrchestratorDecision {
+        val mode = request.selectedMode
+        if (request.command is VoiceCommand.TutorUtterance) {
+            return OrchestratorDecision(useTutor = true)
+        }
+        if (request.command is VoiceCommand.Heard) {
+            if (mode == EducationMode.ASK || mode == EducationMode.LEARN) {
+                return OrchestratorDecision(useTutor = true)
+            }
+            if (mode == null) {
+                return OrchestratorDecision(useTutor = true)
+            }
+            return OrchestratorDecision(useTutor = false, deferredFeature = true)
+        }
+        return OrchestratorDecision(useTutor = false)
+    }
+
+    suspend fun teach(studentUtterance: String): ChatResult {
+        if (!aiConfigured) {
+            return ChatResult.Failure(FailureReason.NOT_CONFIGURED)
+        }
+        if (!networkStatus.isOnline()) {
+            return ChatResult.Failure(FailureReason.OFFLINE)
+        }
+        return tutor.respond(studentUtterance)
+    }
+}

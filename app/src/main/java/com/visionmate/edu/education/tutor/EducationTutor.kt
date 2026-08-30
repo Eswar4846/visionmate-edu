@@ -1,0 +1,56 @@
+package com.visionmate.edu.education.tutor
+
+import com.visionmate.edu.ai.prompts.TutorPrompts
+import com.visionmate.edu.ai.provider.ChatCompletionProvider
+import com.visionmate.edu.ai.provider.ChatMessage
+import com.visionmate.edu.ai.provider.ChatResult
+import com.visionmate.edu.ai.provider.ChatRole
+
+class EducationTutor(
+    private val provider: ChatCompletionProvider
+) {
+    private val history = ArrayDeque<ChatMessage>()
+
+    suspend fun respond(studentUtterance: String): ChatResult {
+        val userMessage = ChatMessage(ChatRole.USER, studentUtterance.trim())
+        val messages = buildList {
+            add(ChatMessage(ChatRole.SYSTEM, TutorPrompts.SYSTEM))
+            addAll(history)
+            add(userMessage)
+        }
+        return when (val result = provider.complete(messages)) {
+            is ChatResult.Success -> {
+                val spoken = result.text.forSpokenPlayback()
+                history.addLast(userMessage)
+                history.addLast(ChatMessage(ChatRole.ASSISTANT, spoken))
+                trimHistory()
+                ChatResult.Success(spoken)
+            }
+            is ChatResult.Failure -> result
+        }
+    }
+
+    fun clear() {
+        history.clear()
+    }
+
+    private fun trimHistory() {
+        while (history.size > MAX_TURNS * 2) {
+            history.removeFirst()
+        }
+    }
+
+    companion object {
+        private const val MAX_TURNS = 6
+    }
+}
+
+internal fun String.forSpokenPlayback(): String {
+    return replace(Regex("```[\\s\\S]*?```"), " ")
+        .replace(Regex("`([^`]+)`"), "$1")
+        .replace(Regex("\\[([^]]+)]\\([^)]+\\)"), "$1")
+        .replace(Regex("[*_#>]{1,}"), " ")
+        .replace(Regex("\\s+"), " ")
+        .trim()
+        .take(2500)
+}

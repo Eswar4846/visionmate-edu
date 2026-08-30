@@ -129,7 +129,11 @@ fun HomeScreen(
             Spacer(modifier = Modifier.height(28.dp))
 
             val micDescription = stringResource(
-                if (uiState.isListening) R.string.mic_button_listening else R.string.mic_button
+                when {
+                    uiState.isBusy -> R.string.mic_button_thinking
+                    uiState.isListening -> R.string.mic_button_listening
+                    else -> R.string.mic_button
+                }
             )
             FilledTonalButton(
                 onClick = {

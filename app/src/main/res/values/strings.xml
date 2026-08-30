@@ -5,6 +5,7 @@
     <string name="home_heading">VisionMate EDU home</string>
     <string name="mic_button">Main microphone. Double tap to speak to VisionMate.</string>
     <string name="mic_button_listening">VisionMate is listening. Double tap to stop.</string>
+    <string name="mic_button_thinking">VisionMate is thinking. Double tap to interrupt and speak.</string>
     <string name="mic_label">Speak</string>
     <string name="mic_label_listening">Listening</string>
     <string name="status_ready">VisionMate EDU is ready. Use the microphone or choose a learning mode.</string>
@@ -13,7 +14,19 @@
     <string name="status_heard">I heard: %1$s</string>
     <string name="status_heard_partial">Hearing: %1$s</string>
     <string name="status_wake_acknowledged">Yes. What would you like to do?</string>
-    <string name="status_voice_mode_selected">%1$s selected by voice. This learning feature will be connected in a later phase.</string>
+    <string name="status_voice_mode_selected">%1$s selected. This feature will be connected in a later phase.</string>
+    <string name="status_learn_ready">Learn mode. Tell me a topic. For example, say teach me photosynthesis.</string>
+    <string name="status_ask_ready">Ask mode. Ask a question about your lesson.</string>
+    <string name="status_thinking">Thinking. Please wait.</string>
+    <string name="status_mode_not_ready">%1$s is selected, but that feature is not connected yet. Say Learn or Ask to use the tutor, or say teach me a topic.</string>
+    <string name="error_ai_not_configured">The AI tutor is not configured. Add visionmate.ai.api.key to local.properties, then rebuild. Production apps should send this key through a secure backend.</string>
+    <string name="error_ai_offline">Internet connection unavailable. Some VisionMate features are limited.</string>
+    <string name="error_ai_unauthorized">The AI service rejected the request. Check the API key.</string>
+    <string name="error_ai_rate_limited">The AI service is busy. Please try again in a moment.</string>
+    <string name="error_ai_timeout">The AI tutor took too long to reply. Please try again.</string>
+    <string name="error_ai_server">The AI service had a problem. Please try again.</string>
+    <string name="error_ai_empty">I did not receive an explanation. Please ask again.</string>
+    <string name="error_ai_generic">I could not reach the AI tutor. Please try again.</string>
     <string name="status_language_set">I will listen in %1$s. Double tap the microphone to speak.</string>
     <string name="status_privacy_opened">Privacy information opened.</string>
     <string name="language_english">English</string>
@@ -46,7 +59,7 @@
     <string name="mode_selected">%1$s selected. This feature will be connected in a later phase.</string>
     <string name="privacy_title">Privacy</string>
     <string name="privacy_button">Privacy information</string>
-    <string name="privacy_body">VisionMate EDU uses the microphone only when you tap Speak. It does not record in the background and does not secretly record classrooms. Camera capture is not enabled in this phase. Speech recognition and text-to-speech use on-device system engines. VisionMate does not store your voice.</string>
+    <string name="privacy_body">VisionMate EDU uses the microphone only when you tap Speak. It does not record in the background and does not secretly record classrooms. Camera capture is not enabled in this phase. Speech recognition and text-to-speech use on-device system engines. The AI tutor sends your question text to an AI API only when you ask to learn or ask a question. VisionMate does not store your voice. Do not put production secrets in the app; use a backend in production.</string>
     <string name="privacy_close">Close privacy information</string>
     <string name="voice_first_hint">Voice is the primary way to use VisionMate. Buttons are optional shortcuts.</string>
     <string name="repeat_button">Repeat</string>

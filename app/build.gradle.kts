@@ -4,6 +4,8 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
+import java.util.Properties
+
 android {
     namespace = "com.visionmate.edu"
     compileSdk = 36
@@ -13,8 +15,28 @@ android {
         minSdk = 26
         targetSdk = 36
         versionCode = 1
-        versionName = "0.3.0"
+        versionName = "0.4.0"
         vectorDrawables.useSupportLibrary = true
+        val localProperties = Properties()
+        val localFile = rootProject.file("local.properties")
+        if (localFile.exists()) {
+            localFile.inputStream().use { localProperties.load(it) }
+        }
+        fun local(key: String, default: String): String {
+            val raw = (localProperties.getProperty(key) ?: default).replace("\\", "\\\\").replace("\"", "\\\"")
+            return "\"$raw\""
+        }
+        buildConfigField("String", "AI_API_KEY", local("visionmate.ai.api.key", ""))
+        buildConfigField(
+            "String",
+            "AI_BASE_URL",
+            local("visionmate.ai.base.url", "https://openrouter.ai/api/v1")
+        )
+        buildConfigField(
+            "String",
+            "AI_MODEL",
+            local("visionmate.ai.model", "openai/gpt-4o-mini")
+        )
     }
 
     buildTypes {
@@ -38,6 +60,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     packaging {
@@ -59,5 +82,6 @@ dependencies {
     implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.compose.material.icons.extended)
+    implementation(libs.okhttp)
     debugImplementation(libs.androidx.compose.ui.tooling)
 }

@@ -5,6 +5,13 @@ import android.speech.SpeechRecognizer
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.visionmate.edu.R
+import com.visionmate.edu.ai.orchestrator.OrchestratorRequest
+import com.visionmate.edu.ai.orchestrator.VisionMateEduOrchestrator
+import com.visionmate.edu.ai.provider.ChatResult
+import com.visionmate.edu.ai.provider.FailureReason
+import com.visionmate.edu.ai.provider.OpenAiCompatibleChatProvider
+import com.visionmate.edu.data.NetworkStatus
+import com.visionmate.edu.education.tutor.EducationTutor
 import com.visionmate.edu.speech.language.AppLanguage
 import com.visionmate.edu.speech.stt.AndroidSpeechToTextClient
 import com.visionmate.edu.speech.stt.SpeechToTextEvent
@@ -13,6 +20,8 @@ import com.visionmate.edu.speech.stt.VoiceCommandParser
 import com.visionmate.edu.speech.tts.AndroidTextToSpeechClient
 import com.visionmate.edu.speech.tts.SpeakResult
 import com.visionmate.edu.speech.tts.SpeechRate
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -26,7 +35,8 @@ data class HomeUiState(
     val speechRate: SpeechRate = SpeechRate.NORMAL,
     val isListening: Boolean = false,
     val lastHeard: String? = null,
-    val showPrivacy: Boolean = false
+    val showPrivacy: Boolean = false,
+    val isBusy: Boolean = false
 )
 
 class HomeViewModel(application: Application) : AndroidViewModel(application) {
@@ -51,6 +61,14 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         }
     )
 
+    private val chatProvider = OpenAiCompatibleChatProvider.fromBuildConfig()
+    private val orchestrator = VisionMateEduOrchestrator(
+        tutor = EducationTutor(chatProvider),
+        networkStatus = NetworkStatus(application),
+        aiConfigured = chatProvider.isConfigured
+    )
+    private var tutorJob: Job? = null
+
     private val _uiState = MutableStateFlow(
         HomeUiState(statusMessage = app.getString(R.string.status_ready))
     )
@@ -65,6 +83,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun startListening() {
+        tutorJob?.cancel()
         ttsClient.stop()
         if (!speechClient.isAvailable()) {
             val message = app.getString(R.string.error_speech_unavailable)
@@ -75,6 +94,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update {
             it.copy(
                 isListening = true,
+                isBusy = false,
                 statusMessage = app.getString(R.string.status_listening)
             )
         }
@@ -88,8 +108,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun onModeSelected(mode: EducationMode) {
-        val label = app.getString(mode.labelRes)
-        val message = app.getString(R.string.mode_selected, label)
+        val message = promptForMode(mode)
         _uiState.update { it.copy(selectedMode = mode, statusMessage = message) }
         speakStatus(message)
     }
@@ -134,6 +153,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     override fun onCleared() {
+        tutorJob?.cancel()
         speechClient.release()
         ttsClient.shutdown()
         super.onCleared()
@@ -203,8 +223,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                 onSpeakNormalRequested()
             }
             is VoiceCommand.SelectMode -> {
-                val label = app.getString(command.mode.labelRes)
-                val message = app.getString(R.string.status_voice_mode_selected, label)
+                val message = promptForMode(command.mode)
                 _uiState.update {
                     it.copy(
                         isListening = false,
@@ -230,18 +249,75 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 speakStatus(message)
             }
-            is VoiceCommand.Heard -> {
-                val message = app.getString(R.string.status_heard, command.text)
+            is VoiceCommand.TutorUtterance -> {
+                val nextMode = _uiState.value.selectedMode ?: EducationMode.LEARN
                 _uiState.update {
                     it.copy(
                         isListening = false,
                         lastHeard = command.text,
-                        statusMessage = message
+                        selectedMode = nextMode
                     )
                 }
-                speakStatus(message)
+                askTutor(command.text)
+            }
+            is VoiceCommand.Heard -> {
+                val decision = orchestrator.decide(
+                    OrchestratorRequest(
+                        transcript = command.text,
+                        command = command,
+                        selectedMode = _uiState.value.selectedMode
+                    )
+                )
+                _uiState.update {
+                    it.copy(isListening = false, lastHeard = command.text)
+                }
+                if (decision.useTutor) {
+                    askTutor(command.text)
+                } else {
+                    val label = _uiState.value.selectedMode?.let { app.getString(it.labelRes) }.orEmpty()
+                    val message = app.getString(R.string.status_mode_not_ready, label.ifBlank { command.text })
+                    _uiState.update { it.copy(statusMessage = message) }
+                    speakStatus(message)
+                }
             }
         }
+    }
+
+    private fun askTutor(studentUtterance: String) {
+        tutorJob?.cancel()
+        tutorJob = viewModelScope.launch {
+            val thinking = app.getString(R.string.status_thinking)
+            _uiState.update { it.copy(isBusy = true, isListening = false, statusMessage = thinking) }
+            speakStatus(thinking)
+            try {
+                val message = when (val result = orchestrator.teach(studentUtterance)) {
+                    is ChatResult.Success -> result.text
+                    is ChatResult.Failure -> messageForAiFailure(result.reason)
+                }
+                _uiState.update { it.copy(isBusy = false, statusMessage = message) }
+                speakStatus(message)
+            } catch (cancelled: CancellationException) {
+                _uiState.update { it.copy(isBusy = false) }
+                throw cancelled
+            }
+        }
+    }
+
+    private fun promptForMode(mode: EducationMode): String = when (mode) {
+        EducationMode.LEARN -> app.getString(R.string.status_learn_ready)
+        EducationMode.ASK -> app.getString(R.string.status_ask_ready)
+        else -> app.getString(R.string.status_voice_mode_selected, app.getString(mode.labelRes))
+    }
+
+    private fun messageForAiFailure(reason: FailureReason): String = when (reason) {
+        FailureReason.NOT_CONFIGURED -> app.getString(R.string.error_ai_not_configured)
+        FailureReason.OFFLINE -> app.getString(R.string.error_ai_offline)
+        FailureReason.UNAUTHORIZED -> app.getString(R.string.error_ai_unauthorized)
+        FailureReason.RATE_LIMITED -> app.getString(R.string.error_ai_rate_limited)
+        FailureReason.TIMEOUT -> app.getString(R.string.error_ai_timeout)
+        FailureReason.SERVER -> app.getString(R.string.error_ai_server)
+        FailureReason.EMPTY -> app.getString(R.string.error_ai_empty)
+        FailureReason.UNKNOWN -> app.getString(R.string.error_ai_generic)
     }
 
     private fun stopListening(statusMessage: String?, speak: Boolean) {
