@@ -1,5 +1,6 @@
 package com.visionmate.edu.ui.home
 
+import android.view.View
 import android.view.ViewGroup
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
@@ -33,6 +34,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -62,7 +64,6 @@ fun LiveCameraScreen(
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
-    val previewDescription = stringResource(R.string.live_camera_preview)
     val controller = remember {
         LifecycleCameraController(context).apply {
             setEnabledUseCases(CameraController.IMAGE_CAPTURE)
@@ -118,12 +119,13 @@ fun LiveCameraScreen(
                     scaleType = PreviewView.ScaleType.FILL_CENTER
                     implementationMode = PreviewView.ImplementationMode.COMPATIBLE
                     this.controller = controller
-                    contentDescription = previewDescription
+                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+                    contentDescription = null
                 }
             },
             modifier = Modifier
                 .fillMaxSize()
-                .semantics { contentDescription = previewDescription }
+                .semantics { hideFromAccessibility() }
         )
         Column(
             modifier = Modifier

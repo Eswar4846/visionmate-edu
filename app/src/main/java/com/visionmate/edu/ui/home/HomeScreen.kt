@@ -47,9 +47,13 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.traversalIndex
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -348,7 +352,10 @@ fun HomeScreen(
                         shape = MaterialTheme.shapes.medium
                     )
                     .padding(16.dp)
-                    .semantics { liveRegion = LiveRegionMode.Polite }
+                    .semantics {
+                        liveRegion = LiveRegionMode.Polite
+                        traversalIndex = 1f
+                    }
             )
 
             Spacer(modifier = Modifier.height(28.dp))
@@ -379,7 +386,12 @@ fun HomeScreen(
                 shape = CircleShape,
                 modifier = Modifier
                     .size(168.dp)
-                    .semantics { contentDescription = micDescription },
+                    .semantics {
+                        contentDescription = micDescription
+                        role = Role.Button
+                        traversalIndex = 0f
+                        stateDescription = micDescription
+                    },
                 colors = ButtonDefaults.filledTonalButtonColors(
                     containerColor = if (uiState.isListening) VisionMateCyan else VisionMateGold,
                     contentColor = MaterialTheme.colorScheme.onPrimary
@@ -814,11 +826,21 @@ private fun ModeButton(
     modifier: Modifier = Modifier
 ) {
     val description = stringResource(mode.contentDescriptionRes)
+    val selectedLabel = stringResource(R.string.a11y_selected)
+    val notSelectedLabel = stringResource(R.string.a11y_not_selected)
     OutlinedButton(
         onClick = onClick,
         modifier = modifier
             .height(72.dp)
-            .semantics { contentDescription = description },
+            .semantics {
+                contentDescription = description
+                role = Role.Button
+                stateDescription = if (selected) {
+                    selectedLabel
+                } else {
+                    notSelectedLabel
+                }
+            },
         border = BorderStroke(
             width = if (selected) 3.dp else 2.dp,
             color = if (selected) MaterialTheme.colorScheme.secondary else VisionMateGold
@@ -849,11 +871,17 @@ private fun LanguageChip(
 ) {
     val name = stringResource(languageNameRes(language))
     val description = stringResource(R.string.reply_language_choice, name)
+    val selectedLabel = stringResource(R.string.a11y_selected)
+    val notSelectedLabel = stringResource(R.string.a11y_not_selected)
     OutlinedButton(
         onClick = onClick,
         modifier = modifier
             .height(56.dp)
-            .semantics { contentDescription = description },
+            .semantics {
+                contentDescription = description
+                role = Role.Button
+                stateDescription = if (selected) selectedLabel else notSelectedLabel
+            },
         border = BorderStroke(
             width = if (selected) 3.dp else 2.dp,
             color = if (selected) MaterialTheme.colorScheme.secondary else VisionMateGold

@@ -148,7 +148,9 @@
     <string name="privacy_button">Privacy information</string>
     <string name="privacy_body">VisionMate EDU uses the microphone only when you tap Speak. It does not record in the background and does not secretly record classrooms. The live camera is used only while you keep it open. A page, diagram, or math problem frame is used when you tap Read, Explain this diagram, or Solve this problem, and is not stored. Speech recognition and text-to-speech use on-device system engines. The AI tutor sends your spoken or written text, quiz answers, and a photo when you ask about a diagram, math problem, or chapter quiz, to an AI API. Do not put production secrets in the app; use a backend in production.</string>
     <string name="privacy_close">Close privacy information</string>
-    <string name="voice_first_hint">Voice is the primary way to use VisionMate. Buttons are optional shortcuts.</string>
+    <string name="a11y_selected">Selected</string>
+    <string name="a11y_not_selected">Not selected</string>
+    <string name="voice_first_hint">Voice is the primary way to use VisionMate. Buttons are optional shortcuts. Say where am I to hear the current status.</string>
     <string name="repeat_button">Repeat</string>
     <string name="speak_slow_button">Speak slowly</string>
     <string name="speak_normal_button">Speak normally</string>

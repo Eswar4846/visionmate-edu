@@ -2,6 +2,7 @@ package com.visionmate.edu.accessibility
 
 import android.accessibilityservice.AccessibilityServiceInfo
 import android.content.Context
+import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityManager
 
 object TalkBackState {
@@ -13,5 +14,19 @@ object TalkBackState {
             AccessibilityServiceInfo.FEEDBACK_SPOKEN
         )
         return manager.isTouchExplorationEnabled || services.isNotEmpty()
+    }
+
+    fun announce(context: Context, text: String) {
+        val trimmed = text.trim()
+        if (trimmed.isEmpty()) return
+        val manager = context.getSystemService(Context.ACCESSIBILITY_SERVICE) as? AccessibilityManager
+            ?: return
+        if (!manager.isEnabled) return
+        val event = AccessibilityEvent.obtain(AccessibilityEvent.TYPE_ANNOUNCEMENT).apply {
+            className = TalkBackState::class.java.name
+            packageName = context.packageName
+            this.text.add(trimmed)
+        }
+        manager.sendAccessibilityEvent(event)
     }
 }

@@ -32,7 +32,10 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.visionmate.edu.R
@@ -59,7 +62,8 @@ fun DeviceGalleryScreen(
             Text(
                 text = stringResource(R.string.device_gallery_title),
                 style = MaterialTheme.typography.headlineSmall,
-                color = VisionMateGold
+                color = VisionMateGold,
+                modifier = Modifier.semantics { heading() }
             )
             Text(
                 text = stringResource(R.string.device_gallery_hint),
@@ -140,7 +144,8 @@ private fun GalleryThumb(
             contentScale = ContentScale.Crop,
             modifier = Modifier
                 .aspectRatio(1f)
-                .clickable(onClick = onClick)
+                .clickable(onClick = onClick, role = Role.Button)
+                .semantics { contentDescription = description }
         )
     } else {
         Text(

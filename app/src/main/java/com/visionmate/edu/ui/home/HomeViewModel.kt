@@ -6,6 +6,7 @@ import android.speech.SpeechRecognizer
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.visionmate.edu.R
+import com.visionmate.edu.accessibility.TalkBackState
 import com.visionmate.edu.ai.orchestrator.OrchestratorRequest
 import com.visionmate.edu.ai.orchestrator.VisionMateEduOrchestrator
 import com.visionmate.edu.ai.provider.ChatResult
@@ -800,6 +801,10 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                 _uiState.update { it.copy(isListening = false, lastHeard = text) }
                 onRepeatRequested()
             }
+            VoiceCommand.ReadStatus -> {
+                _uiState.update { it.copy(isListening = false, lastHeard = text) }
+                speakSystem(_uiState.value.statusMessage, forceOverTalkBack = true)
+            }
             VoiceCommand.AskLatestAnswer -> {
                 _uiState.update { it.copy(isListening = false, lastHeard = text) }
                 if (quizAwaitingAnswer()) {
@@ -1098,6 +1103,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         VoiceCommand.StopListening,
         VoiceCommand.ShowPrivacy,
         VoiceCommand.RepeatLast,
+        VoiceCommand.ReadStatus,
         VoiceCommand.AskLatestAnswer,
         VoiceCommand.ExplainMathSteps,
         VoiceCommand.SpeakSlow,
@@ -1160,7 +1166,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun speakTranslation(text: String, language: AppLanguage) {
-        speakThen(text, language, forceOverTalkBack = false) {
+        speakThen(text, language, forceOverTalkBack = true) {
             onSpokenTranslationFinished()
         }
     }
@@ -1637,7 +1643,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun speakQuiz(text: String, then: (() -> Unit)? = null) {
-        speakThen(text, _uiState.value.outputLanguage, forceOverTalkBack = false, then)
+        speakThen(text, _uiState.value.outputLanguage, forceOverTalkBack = true, then)
     }
 
     private fun promptForMode(mode: EducationMode): String = when (mode) {
@@ -1926,7 +1932,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun speakSource(text: String) {
-        ttsClient.speak(text, scriptLanguage(text), forceOverTalkBack = false)
+        ttsClient.speak(text, scriptLanguage(text), forceOverTalkBack = true)
     }
 
     private fun scriptLanguage(text: String): AppLanguage {
@@ -2001,6 +2007,9 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             forceOverTalkBack,
             notifyWhenFinished = then != null
         )
+        if (spoken == SpeakResult.SkippedBecauseTalkBack) {
+            TalkBackState.announce(app, text)
+        }
         if (
             then != null &&
             (spoken == SpeakResult.SkippedBecauseTalkBack || spoken == SpeakResult.Failed)
@@ -2012,7 +2021,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun speakTutor(text: String) {
         afterTts = null
-        ttsClient.speak(text, _uiState.value.outputLanguage, forceOverTalkBack = false)
+        ttsClient.speak(text, _uiState.value.outputLanguage, forceOverTalkBack = true)
     }
 
     private fun languageLabel(language: AppLanguage): String = when (language) {

@@ -10,6 +10,7 @@ sealed interface VoiceCommand {
     data object StopListening : VoiceCommand
     data object ShowPrivacy : VoiceCommand
     data object RepeatLast : VoiceCommand
+    data object ReadStatus : VoiceCommand
     data object AskLatestAnswer : VoiceCommand
     data object ExplainMathSteps : VoiceCommand
     data object SpeakSlow : VoiceCommand
@@ -94,6 +95,12 @@ object VoiceCommandParser {
             ) -> return VoiceCommand.ExplainMathSteps
             remainder.matches(Regex("repeat( that| it)?|say that again|say it again")) ->
                 return VoiceCommand.RepeatLast
+            remainder.matches(
+                Regex(
+                    "where am i|what('?s| is) on (the )?screen|read (the )?status|" +
+                        "what can i do|read (the )?screen"
+                )
+            ) -> return VoiceCommand.ReadStatus
             remainder.matches(Regex("speak (slowly|slow)|slower|slow down")) ->
                 return VoiceCommand.SpeakSlow
             remainder.matches(Regex("speak (normally|normal)|normal speed|speak faster")) ->

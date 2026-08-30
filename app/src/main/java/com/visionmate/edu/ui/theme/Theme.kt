@@ -16,7 +16,7 @@ val VisionMateGold = Color(0xFFFFD60A)
 val VisionMateOnGold = Color(0xFF1A1400)
 val VisionMateCyan = Color(0xFF00E5FF)
 val VisionMateWhite = Color(0xFFFFFFFF)
-val VisionMateMuted = Color(0xFFE6E6E6)
+val VisionMateMuted = Color(0xFFF2F2F2)
 
 private val HighContrastDarkColors: ColorScheme = darkColorScheme(
     primary = VisionMateGold,
@@ -57,8 +57,8 @@ private val VisionMateTypography = Typography(
     ),
     labelLarge = TextStyle(
         fontWeight = FontWeight.Bold,
-        fontSize = 16.sp,
-        lineHeight = 22.sp
+        fontSize = 18.sp,
+        lineHeight = 24.sp
     )
 )
 
