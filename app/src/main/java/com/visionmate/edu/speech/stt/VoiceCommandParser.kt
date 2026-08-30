@@ -12,7 +12,9 @@ sealed interface VoiceCommand {
     data object SpeakNormal : VoiceCommand
     data class SelectMode(val mode: EducationMode) : VoiceCommand
     data class SetInputLanguage(val language: AppLanguage) : VoiceCommand
-    data class TutorUtterance(val text: String) : VoiceCommand
+    data class SetOutputLanguage(val language: AppLanguage, val reexplain: Boolean) : VoiceCommand
+    data class SetBothLanguages(val language: AppLanguage) : VoiceCommand
+    data class TutorUtterance(val text: String, val preferredOutput: AppLanguage? = null) : VoiceCommand
     data class Heard(val text: String) : VoiceCommand
 }
 
@@ -41,7 +43,7 @@ object VoiceCommandParser {
         }
 
         modeFrom(remainder)?.let { return VoiceCommand.SelectMode(it) }
-        languageSwitchFrom(remainder)?.let { return VoiceCommand.SetInputLanguage(it) }
+        languageCommand(remainder)?.let { return it }
         if (isTutorUtterance(remainder)) {
             return VoiceCommand.TutorUtterance(trimmed)
         }
@@ -70,14 +72,51 @@ object VoiceCommandParser {
         return result
     }
 
-    private fun languageSwitchFrom(text: String): AppLanguage? {
-        val cleaned = text
-            .replace(
-                Regex("^(please )?(listen in|switch to|speak in|use|set language to|language)\\s+"),
-                ""
-            )
-            .trim()
-        return when (cleaned) {
+    private fun languageCommand(text: String): VoiceCommand? {
+        val topicInLanguage = Regex("^explain (.+) in (.+)$").find(text)
+        if (topicInLanguage != null) {
+            val topic = topicInLanguage.groupValues[1].trim()
+            val language = languageFromName(topicInLanguage.groupValues[2])
+            if (language != null && topic.isNotEmpty() && topic !in setOf("it", "this", "that")) {
+                return VoiceCommand.TutorUtterance("Explain $topic", language)
+            }
+        }
+        val explainMatch = Regex(
+            "^(please )?(explain( it| this| that)?|say (it|that)|repeat (it|that)) in (.+)$"
+        ).find(text)
+        if (explainMatch != null) {
+            languageFromName(explainMatch.groupValues.last())?.let {
+                return VoiceCommand.SetOutputLanguage(it, reexplain = true)
+            }
+        }
+        val outputMatch = Regex(
+            "^(please )?(reply in|answer in|speak in|talk in) (.+)$"
+        ).find(text)
+        if (outputMatch != null) {
+            languageFromName(outputMatch.groupValues.last())?.let {
+                return VoiceCommand.SetOutputLanguage(it, reexplain = false)
+            }
+        }
+        val inputMatch = Regex(
+            "^(please )?(listen in|switch to|use|set language to|language) (.+)$"
+        ).find(text)
+        if (inputMatch != null) {
+            languageFromName(inputMatch.groupValues.last())?.let {
+                return VoiceCommand.SetInputLanguage(it)
+            }
+        }
+        languageFromName(text)?.let { return VoiceCommand.SetBothLanguages(it) }
+        Regex("^in (.+)$").find(text)?.let { match ->
+            languageFromName(match.groupValues[1])?.let {
+                return VoiceCommand.SetOutputLanguage(it, reexplain = true)
+            }
+        }
+        return null
+    }
+
+    private fun languageFromName(raw: String): AppLanguage? {
+        val name = raw.trim().trim('.', '!', '?')
+        return when (name) {
             "telugu", "తెలుగు" -> AppLanguage.TELUGU
             "tamil", "தமிழ்" -> AppLanguage.TAMIL
             "hindi", "हिंदी", "हिन्दी" -> AppLanguage.HINDI

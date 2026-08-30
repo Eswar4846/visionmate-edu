@@ -32,6 +32,7 @@ data class HomeUiState(
     val statusMessage: String,
     val selectedMode: EducationMode? = null,
     val inputLanguage: AppLanguage = AppLanguage.ENGLISH,
+    val outputLanguage: AppLanguage = AppLanguage.ENGLISH,
     val speechRate: SpeechRate = SpeechRate.NORMAL,
     val isListening: Boolean = false,
     val lastHeard: String? = null,
@@ -50,7 +51,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         onEngineReady = {
             viewModelScope.launch {
                 if (!_uiState.value.isListening) {
-                    speakStatus(_uiState.value.statusMessage)
+                    speakSystem(_uiState.value.statusMessage)
                 }
             }
         },
@@ -88,7 +89,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         if (!speechClient.isAvailable()) {
             val message = app.getString(R.string.error_speech_unavailable)
             _uiState.update { it.copy(isListening = false, statusMessage = message) }
-            speakStatus(message)
+            speakSystem(message)
             return
         }
         _uiState.update {
@@ -104,21 +105,21 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     fun onMicrophonePermissionDenied() {
         val message = app.getString(R.string.error_mic_permission_denied)
         _uiState.update { it.copy(isListening = false, statusMessage = message) }
-        speakStatus(message)
+        speakSystem(message)
     }
 
     fun onModeSelected(mode: EducationMode) {
         val message = promptForMode(mode)
         _uiState.update { it.copy(selectedMode = mode, statusMessage = message) }
-        speakStatus(message)
+        speakSystem(message)
     }
 
     fun onRepeatRequested() {
-        when (ttsClient.repeatLast(_uiState.value.inputLanguage, forceOverTalkBack = true)) {
+        when (ttsClient.repeatLast(_uiState.value.outputLanguage, forceOverTalkBack = true)) {
             SpeakResult.NothingToRepeat -> {
                 val message = app.getString(R.string.status_nothing_to_repeat)
                 _uiState.update { it.copy(statusMessage = message) }
-                speakStatus(message)
+                speakSystem(message)
             }
             SpeakResult.Failed -> Unit
             else -> Unit
@@ -129,14 +130,14 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         ttsClient.setRate(SpeechRate.SLOW)
         val message = app.getString(R.string.status_speak_slow)
         _uiState.update { it.copy(speechRate = SpeechRate.SLOW, statusMessage = message) }
-        speakStatus(message)
+        speakSystem(message)
     }
 
     fun onSpeakNormalRequested() {
         ttsClient.setRate(SpeechRate.NORMAL)
         val message = app.getString(R.string.status_speak_normal)
         _uiState.update { it.copy(speechRate = SpeechRate.NORMAL, statusMessage = message) }
-        speakStatus(message)
+        speakSystem(message)
     }
 
     fun showPrivacy() {
@@ -145,7 +146,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         }
         val message = app.getString(R.string.status_privacy_opened)
         _uiState.update { it.copy(showPrivacy = true, statusMessage = message) }
-        speakStatus(message)
+        speakSystem(message)
     }
 
     fun hidePrivacy() {
@@ -181,7 +182,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             is SpeechToTextEvent.Error -> {
                 val message = messageForSpeechError(event.code)
                 _uiState.update { it.copy(isListening = false, statusMessage = message) }
-                speakStatus(message)
+                speakSystem(message)
             }
         }
     }
@@ -193,7 +194,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                 _uiState.update {
                     it.copy(isListening = false, lastHeard = text, statusMessage = message)
                 }
-                speakStatus(message)
+                speakSystem(message)
             }
             VoiceCommand.StopListening -> {
                 stopListening(app.getString(R.string.status_listening_stopped), speak = true)
@@ -208,7 +209,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                         statusMessage = message
                     )
                 }
-                speakStatus(message)
+                speakSystem(message)
             }
             VoiceCommand.RepeatLast -> {
                 _uiState.update { it.copy(isListening = false, lastHeard = text) }
@@ -232,11 +233,11 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                         statusMessage = message
                     )
                 }
-                speakStatus(message)
+                speakSystem(message)
             }
             is VoiceCommand.SetInputLanguage -> {
                 val message = app.getString(
-                    R.string.status_language_set,
+                    R.string.status_input_language_set,
                     languageLabel(command.language)
                 )
                 _uiState.update {
@@ -247,7 +248,47 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                         statusMessage = message
                     )
                 }
-                speakStatus(message)
+                speakSystem(message)
+            }
+            is VoiceCommand.SetOutputLanguage -> {
+                _uiState.update {
+                    it.copy(
+                        isListening = false,
+                        lastHeard = text,
+                        outputLanguage = command.language
+                    )
+                }
+                if (command.reexplain) {
+                    askTutor(
+                        app.getString(
+                            R.string.tutor_reexplain_in_language,
+                            command.language.englishName
+                        )
+                    )
+                } else {
+                    val message = app.getString(
+                        R.string.status_output_language_set,
+                        languageLabel(command.language)
+                    )
+                    _uiState.update { it.copy(statusMessage = message) }
+                    speakSystem(message)
+                }
+            }
+            is VoiceCommand.SetBothLanguages -> {
+                val message = app.getString(
+                    R.string.status_both_languages_set,
+                    languageLabel(command.language)
+                )
+                _uiState.update {
+                    it.copy(
+                        isListening = false,
+                        lastHeard = text,
+                        inputLanguage = command.language,
+                        outputLanguage = command.language,
+                        statusMessage = message
+                    )
+                }
+                speakSystem(message)
             }
             is VoiceCommand.TutorUtterance -> {
                 val nextMode = _uiState.value.selectedMode ?: EducationMode.LEARN
@@ -255,7 +296,8 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                     it.copy(
                         isListening = false,
                         lastHeard = command.text,
-                        selectedMode = nextMode
+                        selectedMode = nextMode,
+                        outputLanguage = command.preferredOutput ?: it.outputLanguage
                     )
                 }
                 askTutor(command.text)
@@ -277,7 +319,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                     val label = _uiState.value.selectedMode?.let { app.getString(it.labelRes) }.orEmpty()
                     val message = app.getString(R.string.status_mode_not_ready, label.ifBlank { command.text })
                     _uiState.update { it.copy(statusMessage = message) }
-                    speakStatus(message)
+                    speakSystem(message)
                 }
             }
         }
@@ -288,14 +330,22 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         tutorJob = viewModelScope.launch {
             val thinking = app.getString(R.string.status_thinking)
             _uiState.update { it.copy(isBusy = true, isListening = false, statusMessage = thinking) }
-            speakStatus(thinking)
+            speakSystem(thinking)
             try {
-                val message = when (val result = orchestrator.teach(studentUtterance)) {
-                    is ChatResult.Success -> result.text
-                    is ChatResult.Failure -> messageForAiFailure(result.reason)
+                when (val result = orchestrator.teach(
+                    studentUtterance,
+                    _uiState.value.outputLanguage
+                )) {
+                    is ChatResult.Success -> {
+                        _uiState.update { it.copy(isBusy = false, statusMessage = result.text) }
+                        speakTutor(result.text)
+                    }
+                    is ChatResult.Failure -> {
+                        val message = messageForAiFailure(result.reason)
+                        _uiState.update { it.copy(isBusy = false, statusMessage = message) }
+                        speakSystem(message)
+                    }
                 }
-                _uiState.update { it.copy(isBusy = false, statusMessage = message) }
-                speakStatus(message)
             } catch (cancelled: CancellationException) {
                 _uiState.update { it.copy(isBusy = false) }
                 throw cancelled
@@ -329,18 +379,16 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             )
         }
         if (speak && statusMessage != null) {
-            speakStatus(statusMessage)
+            speakSystem(statusMessage)
         }
     }
 
-    private fun speakStatus(text: String, forceOverTalkBack: Boolean = false) {
-        when (ttsClient.speak(text, _uiState.value.inputLanguage, forceOverTalkBack)) {
-            SpeakResult.Failed,
-            SpeakResult.FallbackToEnglish,
-            SpeakResult.Spoken,
-            SpeakResult.SkippedBecauseTalkBack,
-            SpeakResult.NothingToRepeat -> Unit
-        }
+    private fun speakSystem(text: String, forceOverTalkBack: Boolean = false) {
+        ttsClient.speak(text, AppLanguage.ENGLISH, forceOverTalkBack)
+    }
+
+    private fun speakTutor(text: String) {
+        ttsClient.speak(text, _uiState.value.outputLanguage, forceOverTalkBack = false)
     }
 
     private fun languageLabel(language: AppLanguage): String = when (language) {

@@ -50,6 +50,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.visionmate.edu.R
+import com.visionmate.edu.speech.language.AppLanguage
 import com.visionmate.edu.speech.tts.SpeechRate
 import com.visionmate.edu.ui.theme.VisionMateCyan
 import com.visionmate.edu.ui.theme.VisionMateGold
@@ -107,6 +108,20 @@ fun HomeScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.padding(top = 12.dp)
+            )
+            val languageSummary = stringResource(
+                R.string.languages_summary,
+                stringResource(languageNameRes(uiState.inputLanguage)),
+                stringResource(languageNameRes(uiState.outputLanguage))
+            )
+            Text(
+                text = languageSummary,
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.secondary,
+                textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .padding(top = 8.dp)
+                    .semantics { contentDescription = languageSummary }
             )
 
             Spacer(modifier = Modifier.height(20.dp))
@@ -323,4 +338,11 @@ private fun ModeButton(
             textAlign = TextAlign.Center
         )
     }
+}
+
+private fun languageNameRes(language: AppLanguage): Int = when (language) {
+    AppLanguage.ENGLISH -> R.string.language_english
+    AppLanguage.TELUGU -> R.string.language_telugu
+    AppLanguage.TAMIL -> R.string.language_tamil
+    AppLanguage.HINDI -> R.string.language_hindi
 }

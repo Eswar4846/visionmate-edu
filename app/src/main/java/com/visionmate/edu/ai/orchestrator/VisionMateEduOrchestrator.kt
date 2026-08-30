@@ -4,6 +4,7 @@ import com.visionmate.edu.ai.provider.ChatResult
 import com.visionmate.edu.ai.provider.FailureReason
 import com.visionmate.edu.data.NetworkStatus
 import com.visionmate.edu.education.tutor.EducationTutor
+import com.visionmate.edu.speech.language.AppLanguage
 import com.visionmate.edu.speech.stt.VoiceCommand
 import com.visionmate.edu.ui.home.EducationMode
 
@@ -40,13 +41,13 @@ class VisionMateEduOrchestrator(
         return OrchestratorDecision(useTutor = false)
     }
 
-    suspend fun teach(studentUtterance: String): ChatResult {
+    suspend fun teach(studentUtterance: String, outputLanguage: AppLanguage): ChatResult {
         if (!aiConfigured) {
             return ChatResult.Failure(FailureReason.NOT_CONFIGURED)
         }
         if (!networkStatus.isOnline()) {
             return ChatResult.Failure(FailureReason.OFFLINE)
         }
-        return tutor.respond(studentUtterance)
+        return tutor.respond(studentUtterance, outputLanguage)
     }
 }

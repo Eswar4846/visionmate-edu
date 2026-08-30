@@ -28,6 +28,11 @@
     <string name="error_ai_empty">I did not receive an explanation. Please ask again.</string>
     <string name="error_ai_generic">I could not reach the AI tutor. Please try again.</string>
     <string name="status_language_set">I will listen in %1$s. Double tap the microphone to speak.</string>
+    <string name="status_input_language_set">I will listen in %1$s.</string>
+    <string name="status_output_language_set">I will reply in %1$s.</string>
+    <string name="status_both_languages_set">I will listen and reply in %1$s.</string>
+    <string name="languages_summary">Listen in %1$s. Reply in %2$s.</string>
+    <string name="tutor_reexplain_in_language">Please explain the current topic again entirely in %1$s. Use that language native script and spoken sentences only.</string>
     <string name="status_privacy_opened">Privacy information opened.</string>
     <string name="language_english">English</string>
     <string name="language_telugu">Telugu</string>

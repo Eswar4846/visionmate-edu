@@ -5,16 +5,17 @@ import com.visionmate.edu.ai.provider.ChatCompletionProvider
 import com.visionmate.edu.ai.provider.ChatMessage
 import com.visionmate.edu.ai.provider.ChatResult
 import com.visionmate.edu.ai.provider.ChatRole
+import com.visionmate.edu.speech.language.AppLanguage
 
 class EducationTutor(
     private val provider: ChatCompletionProvider
 ) {
     private val history = ArrayDeque<ChatMessage>()
 
-    suspend fun respond(studentUtterance: String): ChatResult {
+    suspend fun respond(studentUtterance: String, outputLanguage: AppLanguage): ChatResult {
         val userMessage = ChatMessage(ChatRole.USER, studentUtterance.trim())
         val messages = buildList {
-            add(ChatMessage(ChatRole.SYSTEM, TutorPrompts.SYSTEM))
+            add(ChatMessage(ChatRole.SYSTEM, TutorPrompts.system(outputLanguage)))
             addAll(history)
             add(userMessage)
         }
