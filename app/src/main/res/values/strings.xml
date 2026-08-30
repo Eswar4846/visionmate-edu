@@ -50,7 +50,15 @@
     <string name="translate_language_title">Translate into</string>
     <string name="translate_language_body">The page will be translated into the language you tap. It will not always be Telugu.</string>
     <string name="translate_language_cancel">Cancel</string>
-    <string name="status_live_translate_ready">Live translate. I will listen in %1$s and speak in %2$s. Tap Speak, say a sentence, then hear the translation. Tap Swap languages for the other person.</string>
+    <string name="status_live_translate_ready">Classroom translator. Teacher speaks in %1$s, student hears %2$s. After each line I switch so the other person can answer. Tap Speak. I do not listen in the background.</string>
+    <string name="status_classroom_teacher_turn">Teacher\'s turn. Speak in %1$s. I will say it in %2$s for the student.</string>
+    <string name="status_classroom_student_turn">Student\'s turn. Speak in %1$s. I will say it in %2$s for the teacher.</string>
+    <string name="status_classroom_turns_on">After each translation I will switch to the other person.</string>
+    <string name="status_classroom_turns_off">I will keep the same speaker. Tap Teacher or Student, or Swap, to change.</string>
+    <string name="teacher_speaking_button">Teacher speaking</string>
+    <string name="student_speaking_button">Student speaking</string>
+    <string name="classroom_turns_on_button">Turn taking on</string>
+    <string name="classroom_turns_off_button">Turn taking off</string>
     <string name="status_live_translating">Translating into %1$s.</string>
     <string name="status_languages_swapped">I will listen in %1$s and reply in %2$s.</string>
     <string name="swap_languages_button">Swap listen and reply</string>
@@ -125,7 +133,8 @@
     <string name="mode_translate">Translate</string>
     <string name="mode_math">Math</string>
     <string name="mode_quiz">Quiz</string>
-    <string name="mode_live_translate">Live Translate</string>
+    <string name="mode_live_translate">Classroom</string>
+    <string name="mode_live_translate_desc">Classroom translator. Teacher speaks, student hears, then it switches for the reply.</string>
     <string name="mode_camera">Camera</string>
     <string name="mode_ask_desc">Ask mode. Ask VisionMate a question about your lesson.</string>
     <string name="mode_read_desc">Read mode. Point the camera at a page to hear it read aloud.</string>
@@ -133,7 +142,6 @@
     <string name="mode_translate_desc">Translate mode. Translate educational content into your language.</string>
     <string name="mode_math_desc">Math mode. Show a problem to the camera or say solve, then hear the steps.</string>
     <string name="mode_quiz_desc">Quiz mode. Practice with spoken questions. Answer by voice.</string>
-    <string name="mode_live_translate_desc">Live Translate mode. Translate a classroom conversation in real time.</string>
     <string name="mode_camera_desc">Camera mode. Capture a textbook, board, or diagram. Tap Explain this diagram to hear what the picture shows.</string>
     <string name="mode_selected">%1$s selected. This feature will be connected in a later phase.</string>
     <string name="privacy_title">Privacy</string>

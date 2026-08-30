@@ -253,6 +253,86 @@ fun HomeScreen(
                     color = VisionMateGold
                 )
             }
+            if (uiState.selectedMode == EducationMode.LIVE_TRANSLATE) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            viewModel.onClassroomRoleSelected(ClassroomRole.TEACHER)
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(56.dp),
+                        border = BorderStroke(
+                            width = if (uiState.classroomRole == ClassroomRole.TEACHER) 3.dp else 2.dp,
+                            color = if (uiState.classroomRole == ClassroomRole.TEACHER) {
+                                MaterialTheme.colorScheme.secondary
+                            } else {
+                                VisionMateGold
+                            }
+                        )
+                    ) {
+                        Text(
+                            text = stringResource(R.string.teacher_speaking_button),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = VisionMateGold,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            viewModel.onClassroomRoleSelected(ClassroomRole.STUDENT)
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(56.dp),
+                        border = BorderStroke(
+                            width = if (uiState.classroomRole == ClassroomRole.STUDENT) 3.dp else 2.dp,
+                            color = if (uiState.classroomRole == ClassroomRole.STUDENT) {
+                                MaterialTheme.colorScheme.secondary
+                            } else {
+                                VisionMateGold
+                            }
+                        )
+                    ) {
+                        Text(
+                            text = stringResource(R.string.student_speaking_button),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = VisionMateGold,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                }
+                OutlinedButton(
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        viewModel.onClassroomTurnTakingToggled()
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp)
+                        .height(56.dp),
+                    border = BorderStroke(2.dp, VisionMateGold)
+                ) {
+                    Text(
+                        text = stringResource(
+                            if (uiState.classroomTurnTaking) {
+                                R.string.classroom_turns_on_button
+                            } else {
+                                R.string.classroom_turns_off_button
+                            }
+                        ),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = VisionMateGold
+                    )
+                }
+            }
 
             Spacer(modifier = Modifier.height(20.dp))
 

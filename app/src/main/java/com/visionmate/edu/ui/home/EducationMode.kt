@@ -16,3 +16,8 @@ enum class EducationMode(
     LIVE_TRANSLATE(R.string.mode_live_translate, R.string.mode_live_translate_desc),
     CAMERA(R.string.mode_camera, R.string.mode_camera_desc)
 }
+
+enum class ClassroomRole {
+    TEACHER,
+    STUDENT
+}

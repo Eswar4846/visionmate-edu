@@ -60,7 +60,9 @@ data class HomeUiState(
     val showDeviceGallery: Boolean = false,
     val galleryLoading: Boolean = false,
     val galleryImages: List<DeviceImage> = emptyList(),
-    val quizActive: Boolean = false
+    val quizActive: Boolean = false,
+    val classroomRole: ClassroomRole = ClassroomRole.TEACHER,
+    val classroomTurnTaking: Boolean = true
 )
 
 private data class QuizSession(
@@ -126,6 +128,8 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     private var pendingSpeakMathSteps = false
     private var quizSession: QuizSession? = null
     private var quizQuestionCount = 5
+    private var teacherLanguage: AppLanguage = AppLanguage.ENGLISH
+    private var studentLanguage: AppLanguage = AppLanguage.TELUGU
 
     private val _uiState = MutableStateFlow(
         HomeUiState(statusMessage = app.getString(R.string.status_ready))
@@ -146,7 +150,8 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             tutorJob?.isActive == true ||
             lastMathAnswer != null
         val keepQuiz = _uiState.value.selectedMode == EducationMode.QUIZ || quizSession != null
-        if (!keepMath && !keepQuiz) {
+        val keepLive = _uiState.value.selectedMode == EducationMode.LIVE_TRANSLATE
+        if (!keepMath && !keepQuiz && !keepLive) {
             tutorJob?.cancel()
             ocrJob?.cancel()
         }
@@ -158,6 +163,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         val listeningMessage = when {
+            keepLive -> classroomTurnPrompt()
             keepQuiz && quizSession?.awaitingAnswer == true ->
                 app.getString(R.string.status_quiz_listening_keep)
             keepMath && (lastMathAnswer != null || tutorJob?.isActive == true) ->
@@ -205,9 +211,20 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         }
         if (mode == EducationMode.LIVE_TRANSLATE) {
             closeLiveCamera()
-            val message = promptForMode(mode)
-            _uiState.update { it.copy(selectedMode = mode, statusMessage = message) }
-            speakSystem(message)
+            teacherLanguage = _uiState.value.inputLanguage
+            studentLanguage = _uiState.value.outputLanguage
+            if (teacherLanguage == studentLanguage) {
+                studentLanguage = if (teacherLanguage == AppLanguage.ENGLISH) {
+                    AppLanguage.TELUGU
+                } else {
+                    AppLanguage.ENGLISH
+                }
+            }
+            applyClassroomRole(
+                ClassroomRole.TEACHER,
+                announce = true,
+                resumeListening = false
+            )
             return
         }
         if (mode == EducationMode.QUIZ) {
@@ -403,9 +420,19 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
 
     fun swapLanguages(resumeListening: Boolean? = null) {
         val live = _uiState.value.selectedMode == EducationMode.LIVE_TRANSLATE
-        val restartListen = resumeListening ?: (
-            live && (_uiState.value.isListening || _uiState.value.isBusy)
-        )
+        if (live) {
+            val nextRole = if (_uiState.value.classroomRole == ClassroomRole.TEACHER) {
+                ClassroomRole.STUDENT
+            } else {
+                ClassroomRole.TEACHER
+            }
+            val restartListen = resumeListening ?: (
+                _uiState.value.isListening || _uiState.value.isBusy
+            )
+            applyClassroomRole(nextRole, announce = true, resumeListening = restartListen)
+            return
+        }
+        val restartListen = resumeListening ?: false
         tutorJob?.cancel()
         haltSpeechForLanguageChange()
         val previousInput = _uiState.value.inputLanguage
@@ -425,7 +452,42 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         speakSystem(message, then = if (restartListen) ({ startListening() }) else null)
     }
 
+    fun onClassroomRoleSelected(role: ClassroomRole) {
+        if (_uiState.value.selectedMode != EducationMode.LIVE_TRANSLATE) {
+            teacherLanguage = _uiState.value.inputLanguage
+            studentLanguage = _uiState.value.outputLanguage
+            if (teacherLanguage == studentLanguage) {
+                studentLanguage = if (teacherLanguage == AppLanguage.ENGLISH) {
+                    AppLanguage.TELUGU
+                } else {
+                    AppLanguage.ENGLISH
+                }
+            }
+        }
+        applyClassroomRole(
+            role,
+            announce = true,
+            resumeListening = _uiState.value.isListening
+        )
+    }
+
+    fun onClassroomTurnTakingToggled() {
+        val enabled = !_uiState.value.classroomTurnTaking
+        val message = app.getString(
+            if (enabled) R.string.status_classroom_turns_on else R.string.status_classroom_turns_off
+        )
+        _uiState.update { it.copy(classroomTurnTaking = enabled, statusMessage = message) }
+        speakSystem(message)
+    }
+
     fun onInputLanguageSelected(language: AppLanguage) {
+        if (_uiState.value.selectedMode == EducationMode.LIVE_TRANSLATE) {
+            if (_uiState.value.classroomRole == ClassroomRole.TEACHER) {
+                teacherLanguage = language
+            } else {
+                studentLanguage = language
+            }
+        }
         val restartListen = _uiState.value.isListening
         if (restartListen) {
             haltSpeechForLanguageChange()
@@ -438,6 +500,13 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun onOutputLanguageSelected(language: AppLanguage) {
+        if (_uiState.value.selectedMode == EducationMode.LIVE_TRANSLATE) {
+            if (_uiState.value.classroomRole == ClassroomRole.TEACHER) {
+                studentLanguage = language
+            } else {
+                teacherLanguage = language
+            }
+        }
         val message = app.getString(R.string.status_output_language_set, languageLabel(language))
         _uiState.update {
             it.copy(outputLanguage = language, statusMessage = message)
@@ -762,6 +831,14 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                     resumeListening = _uiState.value.selectedMode == EducationMode.LIVE_TRANSLATE
                 )
             }
+            is VoiceCommand.SetClassroomRole -> {
+                _uiState.update { it.copy(isListening = false, lastHeard = text) }
+                onClassroomRoleSelected(command.role)
+            }
+            VoiceCommand.ToggleClassroomTurns -> {
+                _uiState.update { it.copy(isListening = false, lastHeard = text) }
+                onClassroomTurnTakingToggled()
+            }
             is VoiceCommand.SelectMode -> {
                 _uiState.update { it.copy(isListening = false, lastHeard = text) }
                 onModeSelected(command.mode)
@@ -1008,6 +1085,8 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         VoiceCommand.SpeakSlow,
         VoiceCommand.SpeakNormal,
         VoiceCommand.SwapLanguages,
+        is VoiceCommand.SetClassroomRole,
+        VoiceCommand.ToggleClassroomTurns,
         VoiceCommand.WakeOnly,
         VoiceCommand.ExplainDiagram,
         VoiceCommand.SolveMath,
@@ -1080,7 +1159,54 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             !_uiState.value.isListening &&
             !_uiState.value.isBusy
         ) {
+            if (_uiState.value.classroomTurnTaking) {
+                val nextRole = if (_uiState.value.classroomRole == ClassroomRole.TEACHER) {
+                    ClassroomRole.STUDENT
+                } else {
+                    ClassroomRole.TEACHER
+                }
+                applyClassroomRole(nextRole, announce = true, resumeListening = true)
+            } else {
+                startListening()
+            }
+        }
+    }
+
+    private fun applyClassroomRole(
+        role: ClassroomRole,
+        announce: Boolean,
+        resumeListening: Boolean
+    ) {
+        if (_uiState.value.isListening) {
+            haltSpeechForLanguageChange()
+        }
+        val input = if (role == ClassroomRole.TEACHER) teacherLanguage else studentLanguage
+        val output = if (role == ClassroomRole.TEACHER) studentLanguage else teacherLanguage
+        _uiState.update {
+            it.copy(
+                selectedMode = EducationMode.LIVE_TRANSLATE,
+                classroomRole = role,
+                inputLanguage = input,
+                outputLanguage = output
+            )
+        }
+        val message = classroomTurnPrompt()
+        _uiState.update { it.copy(statusMessage = message) }
+        if (announce) {
+            speakSystem(message, then = if (resumeListening) ({ startListening() }) else null)
+        } else if (resumeListening) {
             startListening()
+        }
+    }
+
+    private fun classroomTurnPrompt(): String {
+        val role = _uiState.value.classroomRole
+        val listen = languageLabel(_uiState.value.inputLanguage)
+        val reply = languageLabel(_uiState.value.outputLanguage)
+        return if (role == ClassroomRole.TEACHER) {
+            app.getString(R.string.status_classroom_teacher_turn, listen, reply)
+        } else {
+            app.getString(R.string.status_classroom_student_turn, listen, reply)
         }
     }
 
@@ -1497,11 +1623,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             R.string.status_translate_ready,
             languageLabel(_uiState.value.outputLanguage)
         )
-        EducationMode.LIVE_TRANSLATE -> app.getString(
-            R.string.status_live_translate_ready,
-            languageLabel(_uiState.value.inputLanguage),
-            languageLabel(_uiState.value.outputLanguage)
-        )
+        EducationMode.LIVE_TRANSLATE -> classroomTurnPrompt()
         else -> app.getString(R.string.status_voice_mode_selected, app.getString(mode.labelRes))
     }
 

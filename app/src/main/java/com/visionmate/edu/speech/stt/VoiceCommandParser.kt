@@ -2,6 +2,7 @@ package com.visionmate.edu.speech.stt
 
 import com.visionmate.edu.education.tutor.AdaptKind
 import com.visionmate.edu.speech.language.AppLanguage
+import com.visionmate.edu.ui.home.ClassroomRole
 import com.visionmate.edu.ui.home.EducationMode
 
 sealed interface VoiceCommand {
@@ -14,6 +15,8 @@ sealed interface VoiceCommand {
     data object SpeakSlow : VoiceCommand
     data object SpeakNormal : VoiceCommand
     data object SwapLanguages : VoiceCommand
+    data class SetClassroomRole(val role: ClassroomRole) : VoiceCommand
+    data object ToggleClassroomTurns : VoiceCommand
     data class SelectMode(val mode: EducationMode) : VoiceCommand
     data class SetInputLanguage(val language: AppLanguage) : VoiceCommand
     data class SetOutputLanguage(val language: AppLanguage, val reexplain: Boolean) : VoiceCommand
@@ -98,7 +101,25 @@ object VoiceCommandParser {
             remainder.matches(Regex("swap( the)? languages|switch( the)? languages|switch direction")) ->
                 return VoiceCommand.SwapLanguages
             remainder.matches(
-                Regex("translate what (my |the )?teacher said|live translat(e|or)")
+                Regex(
+                    "teacher( speaking|('?s)? turn)?|i am the teacher|" +
+                        "translate( what)? (the |my )?teacher"
+                )
+            ) -> return VoiceCommand.SetClassroomRole(ClassroomRole.TEACHER)
+            remainder.matches(
+                Regex("student( speaking|('?s)? turn)?|i am the student")
+            ) -> return VoiceCommand.SetClassroomRole(ClassroomRole.STUDENT)
+            remainder.matches(
+                Regex(
+                    "turn taking|pass the phone|same speaker|" +
+                        "don'?t swap|keep (the )?same (person|speaker)"
+                )
+            ) -> return VoiceCommand.ToggleClassroomTurns
+            remainder.matches(
+                Regex(
+                    "translate what (my |the )?teacher said|live translat(e|or)|" +
+                        "classroom( translator)?"
+                )
             ) -> return VoiceCommand.SelectMode(EducationMode.LIVE_TRANSLATE)
             remainder.matches(Regex("read the next paragraph|next paragraph|read next")) ->
                 return VoiceCommand.ReadNextParagraph
