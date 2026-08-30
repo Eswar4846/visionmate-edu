@@ -2,6 +2,7 @@
 <resources>
     <string name="app_name">VisionMate EDU</string>
     <string name="app_tagline">Learn. Understand. Translate. Speak.</string>
+    <string name="app_version">Version %1$s</string>
     <string name="home_heading">VisionMate EDU home</string>
     <string name="mic_button">Main microphone. Double tap to speak to VisionMate.</string>
     <string name="mic_button_listening">VisionMate is listening. Double tap to stop.</string>
@@ -17,6 +18,29 @@
     <string name="status_voice_mode_selected">%1$s selected. This feature will be connected in a later phase.</string>
     <string name="status_learn_ready">Learn mode. Tell me a topic. For example, say teach me photosynthesis.</string>
     <string name="status_ask_ready">Ask mode. Ask a question about your lesson.</string>
+    <string name="status_read_ready">Read mode. Say read this, or choose a photo of a textbook page. Camera capture comes in the next phase.</string>
+    <string name="status_choose_page_photo">Allow photos, then tap your JPG in VisionMate. You can also take a page photo or choose any file.</string>
+    <string name="choose_page_button">Choose gallery photo</string>
+    <string name="device_gallery_title">Your photos</string>
+    <string name="device_gallery_hint">Tap a photo to read it. JPG, JPEG, PNG, and other pictures are listed here.</string>
+    <string name="device_gallery_close">Close photos</string>
+    <string name="device_gallery_loading">Loading photos.</string>
+    <string name="device_gallery_empty">No photos found. Allow Photos for VisionMate EDU, take a page photo, or choose any file.</string>
+    <string name="device_gallery_item">Page photo %1$s</string>
+    <string name="choose_any_file_button">Choose any file</string>
+    <string name="take_page_photo_button">Take page photo</string>
+    <string name="error_camera_permission_denied">Camera permission is required to photograph a page. Enable Camera for VisionMate EDU in system settings, or choose an image instead.</string>
+    <string name="status_page_image_cancelled">No page photo was selected.</string>
+    <string name="status_ocr_scanning">Reading the page. Please wait.</string>
+    <string name="status_ocr_first_paragraph">%1$s Say next paragraph to continue.</string>
+    <string name="status_ocr_end">That was the last paragraph on this page.</string>
+    <string name="error_ocr_load">I could not open that file. Use Take page photo, Choose gallery photo, or Choose any file. JPG and JPEG are accepted.</string>
+    <string name="error_ocr_decode">I could not decode that image. Please try another photo of the page.</string>
+    <string name="error_ocr_failed">I could not read that page. Please try a clearer photo.</string>
+    <string name="error_ocr_unclear">I cannot read that clearly. Please choose a closer, well-lit photo of the page.</string>
+    <string name="error_ocr_no_page">I do not have a page yet. Say read this, then choose a photo.</string>
+    <string name="tutor_summarize_page">The following is SOURCE CONTENT copied from a page with OCR. It may contain mistakes. Give a short spoken summary. Do not claim you saw the original book. Source content: %1$s</string>
+    <string name="tutor_explain_page">The following is SOURCE CONTENT copied from a page with OCR. It may contain mistakes. Explain it simply for speech. Distinguish the source from your explanation. Do not claim you saw the original book. Source content: %1$s</string>
     <string name="status_thinking">Thinking. Please wait.</string>
     <string name="status_mode_not_ready">%1$s is selected, but that feature is not connected yet. Say Learn or Ask to use the tutor, or say teach me a topic.</string>
     <string name="error_ai_not_configured">The AI tutor is not configured. Add visionmate.ai.api.key to local.properties, then rebuild. Production apps should send this key through a secure backend.</string>
@@ -64,7 +88,7 @@
     <string name="mode_selected">%1$s selected. This feature will be connected in a later phase.</string>
     <string name="privacy_title">Privacy</string>
     <string name="privacy_button">Privacy information</string>
-    <string name="privacy_body">VisionMate EDU uses the microphone only when you tap Speak. It does not record in the background and does not secretly record classrooms. Camera capture is not enabled in this phase. Speech recognition and text-to-speech use on-device system engines. The AI tutor sends your question text to an AI API only when you ask to learn or ask a question. VisionMate does not store your voice. Do not put production secrets in the app; use a backend in production.</string>
+    <string name="privacy_body">VisionMate EDU uses the microphone only when you tap Speak. It does not record in the background and does not secretly record classrooms. Page photos are used only for on-device OCR when you choose an image, and are not stored. Speech recognition and text-to-speech use on-device system engines. The AI tutor sends your question text to an AI API only when you ask to learn, ask a question, or summarize a page. Do not put production secrets in the app; use a backend in production.</string>
     <string name="privacy_close">Close privacy information</string>
     <string name="voice_first_hint">Voice is the primary way to use VisionMate. Buttons are optional shortcuts.</string>
     <string name="repeat_button">Repeat</string>

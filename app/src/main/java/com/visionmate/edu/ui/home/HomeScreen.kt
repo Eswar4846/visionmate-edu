@@ -2,11 +2,13 @@ package com.visionmate.edu.ui.home
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -32,7 +34,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -47,8 +53,12 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.visionmate.edu.ocr.AnyFilePickContract
+import com.visionmate.edu.ocr.PageImageLoader
+import com.visionmate.edu.BuildConfig
 import com.visionmate.edu.R
 import com.visionmate.edu.speech.language.AppLanguage
 import com.visionmate.edu.speech.tts.SpeechRate
@@ -73,11 +83,94 @@ fun HomeScreen(
             viewModel.onMicrophonePermissionDenied()
         }
     }
-
-    Surface(
-        modifier = modifier.fillMaxSize(),
-        color = MaterialTheme.colorScheme.background
+    val captureFile = remember {
+        java.io.File(context.cacheDir, "visionmate_page.jpg").also { file ->
+            file.parentFile?.mkdirs()
+            file.createNewFile()
+        }
+    }
+    val captureUri = remember(captureFile) {
+        FileProvider.getUriForFile(
+            context,
+            "${context.packageName}.fileprovider",
+            captureFile
+        )
+    }
+    val takePicture = rememberLauncherForActivityResult(
+        ActivityResultContracts.TakePicture()
+    ) { saved ->
+        val bitmap = PageImageLoader.loadFromFile(captureFile)
+            ?: PageImageLoader.loadFromUri(context, captureUri)
+        when {
+            bitmap != null -> viewModel.onPageBitmapReady(bitmap)
+            saved -> viewModel.onPageBitmapReady(null)
+            else -> viewModel.onPagePickCancelled()
+        }
+    }
+    val cameraPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            captureFile.createNewFile()
+            takePicture.launch(captureUri)
+        } else {
+            viewModel.onCameraPermissionDenied()
+        }
+    }
+    fun onPickedUri(uri: android.net.Uri?) {
+        if (uri == null) {
+            viewModel.onPagePickCancelled()
+            return
+        }
+        val bytes = PageImageLoader.readAllBytes(context, uri)
+        if (bytes != null) {
+            viewModel.onPageBytesReady(bytes)
+        } else {
+            viewModel.onPageBitmapReady(PageImageLoader.loadFromUri(context, uri))
+        }
+    }
+    var filePickFromGallery by remember { mutableStateOf(false) }
+    val anyFilePicker = rememberLauncherForActivityResult(AnyFilePickContract()) { uri ->
+        val fromGallery = filePickFromGallery
+        filePickFromGallery = false
+        if (uri == null) {
+            if (!fromGallery) {
+                viewModel.onPagePickCancelled()
+            }
+            return@rememberLauncherForActivityResult
+        }
+        viewModel.closeDeviceGallery()
+        onPickedUri(uri)
+    }
+    val photosPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
     ) {
+        viewModel.openDeviceGallery()
+    }
+    val openPageGallery: () -> Unit = {
+        val permission = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            Manifest.permission.READ_MEDIA_IMAGES
+        } else {
+            Manifest.permission.READ_EXTERNAL_STORAGE
+        }
+        if (ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED) {
+            viewModel.openDeviceGallery()
+        } else {
+            photosPermissionLauncher.launch(permission)
+        }
+    }
+    LaunchedEffect(uiState.needsPageImage) {
+        if (uiState.needsPageImage) {
+            viewModel.onPageImageRequestConsumed()
+            openPageGallery()
+        }
+    }
+
+    Box(modifier = modifier.fillMaxSize()) {
+        Surface(
+            modifier = Modifier.fillMaxSize(),
+            color = MaterialTheme.colorScheme.background
+        ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -101,6 +194,13 @@ fun HomeScreen(
                 color = MaterialTheme.colorScheme.onBackground,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.padding(top = 8.dp)
+            )
+            Text(
+                text = stringResource(R.string.app_version, BuildConfig.VERSION_NAME),
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(top = 4.dp)
             )
             Text(
                 text = stringResource(R.string.voice_first_hint),
@@ -276,6 +376,73 @@ fun HomeScreen(
             OutlinedButton(
                 onClick = {
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    if (
+                        ContextCompat.checkSelfPermission(
+                            context,
+                            Manifest.permission.CAMERA
+                        ) == PackageManager.PERMISSION_GRANTED
+                    ) {
+                        captureFile.createNewFile()
+                        takePicture.launch(captureUri)
+                    } else {
+                        cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+                    }
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(56.dp),
+                border = BorderStroke(2.dp, VisionMateGold)
+            ) {
+                Text(
+                    text = stringResource(R.string.take_page_photo_button),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = VisionMateGold
+                )
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            OutlinedButton(
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    openPageGallery()
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(56.dp),
+                border = BorderStroke(2.dp, VisionMateGold)
+            ) {
+                Text(
+                    text = stringResource(R.string.choose_page_button),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = VisionMateGold
+                )
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            OutlinedButton(
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    anyFilePicker.launch(Unit)
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(56.dp),
+                border = BorderStroke(2.dp, VisionMateGold)
+            ) {
+                Text(
+                    text = stringResource(R.string.choose_any_file_button),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = VisionMateGold
+                )
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            OutlinedButton(
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     viewModel.showPrivacy()
                 },
                 modifier = Modifier
@@ -290,19 +457,36 @@ fun HomeScreen(
                 )
             }
         }
-    }
 
-    if (uiState.showPrivacy) {
-        AlertDialog(
-            onDismissRequest = viewModel::hidePrivacy,
-            title = { Text(stringResource(R.string.privacy_title)) },
-            text = { Text(stringResource(R.string.privacy_body)) },
-            confirmButton = {
-                TextButton(onClick = viewModel::hidePrivacy) {
-                    Text(stringResource(R.string.privacy_close))
-                }
+        if (uiState.showDeviceGallery) {
+            DeviceGalleryScreen(
+                images = uiState.galleryImages,
+                loading = uiState.galleryLoading,
+                onImageSelected = { image ->
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    viewModel.onGalleryImageSelected(image)
+                },
+                onChooseAnyFile = {
+                    filePickFromGallery = true
+                    anyFilePicker.launch(Unit)
+                },
+                onClose = viewModel::closeDeviceGallery
+            )
+        }
+
+            if (uiState.showPrivacy) {
+                AlertDialog(
+                    onDismissRequest = viewModel::hidePrivacy,
+                    title = { Text(stringResource(R.string.privacy_title)) },
+                    text = { Text(stringResource(R.string.privacy_body)) },
+                    confirmButton = {
+                        TextButton(onClick = viewModel::hidePrivacy) {
+                            Text(stringResource(R.string.privacy_close))
+                        }
+                    }
+                )
             }
-        )
+        }
     }
 }
 

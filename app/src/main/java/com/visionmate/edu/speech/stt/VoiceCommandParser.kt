@@ -15,6 +15,10 @@ sealed interface VoiceCommand {
     data class SetOutputLanguage(val language: AppLanguage, val reexplain: Boolean) : VoiceCommand
     data class SetBothLanguages(val language: AppLanguage) : VoiceCommand
     data class TutorUtterance(val text: String, val preferredOutput: AppLanguage? = null) : VoiceCommand
+    data object ReadPage : VoiceCommand
+    data object ReadNextParagraph : VoiceCommand
+    data object SummarizePage : VoiceCommand
+    data object ExplainPage : VoiceCommand
     data class Heard(val text: String) : VoiceCommand
 }
 
@@ -40,6 +44,15 @@ object VoiceCommandParser {
                 return VoiceCommand.SpeakSlow
             remainder.matches(Regex("speak (normally|normal)|normal speed|speak faster")) ->
                 return VoiceCommand.SpeakNormal
+            remainder.matches(Regex("read the next paragraph|next paragraph|read next")) ->
+                return VoiceCommand.ReadNextParagraph
+            remainder.matches(Regex("summarize (this |the )?(page|chapter)")) ->
+                return VoiceCommand.SummarizePage
+            remainder.matches(Regex("explain (this |the )?(page|chapter)")) ->
+                return VoiceCommand.ExplainPage
+            remainder.matches(
+                Regex("read this( page)?|what('?s| is) written( on the board)?|what is on the board")
+            ) -> return VoiceCommand.ReadPage
         }
 
         modeFrom(remainder)?.let { return VoiceCommand.SelectMode(it) }
@@ -156,7 +169,7 @@ object VoiceCommandParser {
             t.matches(Regex("quiz|test me|ask me questions|give me a quiz")) ->
                 EducationMode.QUIZ
             t.matches(Regex("camera|diagram|board")) -> EducationMode.CAMERA
-            t.matches(Regex("read( this)?")) -> EducationMode.READ
+            t.matches(Regex("read")) -> EducationMode.READ
             t.matches(Regex("learn|teach")) -> EducationMode.LEARN
             t.matches(Regex("ask")) -> EducationMode.ASK
             else -> null

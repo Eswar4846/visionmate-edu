@@ -33,6 +33,9 @@ class VisionMateEduOrchestrator(
             if (mode == EducationMode.ASK || mode == EducationMode.LEARN) {
                 return OrchestratorDecision(useTutor = true)
             }
+            if (mode == EducationMode.READ) {
+                return OrchestratorDecision(useTutor = false, deferredFeature = false)
+            }
             if (mode == null) {
                 return OrchestratorDecision(useTutor = true)
             }

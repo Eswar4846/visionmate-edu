@@ -1,6 +1,7 @@
 package com.visionmate.edu.ui.home
 
 import android.app.Application
+import android.graphics.Bitmap
 import android.speech.SpeechRecognizer
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -12,6 +13,11 @@ import com.visionmate.edu.ai.provider.FailureReason
 import com.visionmate.edu.ai.provider.OpenAiCompatibleChatProvider
 import com.visionmate.edu.data.NetworkStatus
 import com.visionmate.edu.education.tutor.EducationTutor
+import com.visionmate.edu.ocr.DeviceImage
+import com.visionmate.edu.ocr.MediaStoreImages
+import com.visionmate.edu.ocr.MlKitOcrClient
+import com.visionmate.edu.ocr.PageImageLoader
+import com.visionmate.edu.ocr.PageText
 import com.visionmate.edu.speech.language.AppLanguage
 import com.visionmate.edu.speech.stt.AndroidSpeechToTextClient
 import com.visionmate.edu.speech.stt.SpeechToTextEvent
@@ -21,12 +27,14 @@ import com.visionmate.edu.speech.tts.AndroidTextToSpeechClient
 import com.visionmate.edu.speech.tts.SpeakResult
 import com.visionmate.edu.speech.tts.SpeechRate
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 data class HomeUiState(
     val statusMessage: String,
@@ -37,8 +45,18 @@ data class HomeUiState(
     val isListening: Boolean = false,
     val lastHeard: String? = null,
     val showPrivacy: Boolean = false,
-    val isBusy: Boolean = false
+    val isBusy: Boolean = false,
+    val needsPageImage: Boolean = false,
+    val showDeviceGallery: Boolean = false,
+    val galleryLoading: Boolean = false,
+    val galleryImages: List<DeviceImage> = emptyList()
 )
+
+private enum class PageImagePurpose {
+    READ,
+    SUMMARIZE,
+    EXPLAIN
+}
 
 class HomeViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -69,6 +87,11 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         aiConfigured = chatProvider.isConfigured
     )
     private var tutorJob: Job? = null
+    private val ocrClient = MlKitOcrClient()
+    private var ocrJob: Job? = null
+    private var pageText: PageText? = null
+    private var paragraphIndex = 0
+    private var pendingPagePurpose = PageImagePurpose.READ
 
     private val _uiState = MutableStateFlow(
         HomeUiState(statusMessage = app.getString(R.string.status_ready))
@@ -85,6 +108,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
 
     fun startListening() {
         tutorJob?.cancel()
+        ocrJob?.cancel()
         ttsClient.stop()
         if (!speechClient.isAvailable()) {
             val message = app.getString(R.string.error_speech_unavailable)
@@ -105,6 +129,12 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     fun onMicrophonePermissionDenied() {
         val message = app.getString(R.string.error_mic_permission_denied)
         _uiState.update { it.copy(isListening = false, statusMessage = message) }
+        speakSystem(message)
+    }
+
+    fun onCameraPermissionDenied() {
+        val message = app.getString(R.string.error_camera_permission_denied)
+        _uiState.update { it.copy(statusMessage = message, isBusy = false) }
         speakSystem(message)
     }
 
@@ -153,8 +183,125 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update { it.copy(showPrivacy = false) }
     }
 
+    fun onPageImageRequestConsumed() {
+        _uiState.update { it.copy(needsPageImage = false) }
+    }
+
+    fun openDeviceGallery() {
+        _uiState.update {
+            it.copy(
+                showDeviceGallery = true,
+                galleryLoading = true,
+                galleryImages = emptyList()
+            )
+        }
+        viewModelScope.launch {
+            val images = withContext(Dispatchers.IO) { MediaStoreImages.load(app) }
+            _uiState.update {
+                it.copy(galleryLoading = false, galleryImages = images)
+            }
+        }
+    }
+
+    fun closeDeviceGallery() {
+        _uiState.update {
+            it.copy(
+                showDeviceGallery = false,
+                galleryLoading = false,
+                galleryImages = emptyList()
+            )
+        }
+    }
+
+    fun onGalleryImageSelected(image: DeviceImage) {
+        closeDeviceGallery()
+        viewModelScope.launch {
+            val bytes = withContext(Dispatchers.IO) {
+                PageImageLoader.readAllBytes(app, image.uri)
+            }
+            onPageBytesReady(bytes)
+        }
+    }
+
+    fun onChoosePagePhoto() {
+        requestPageImage(PageImagePurpose.READ)
+    }
+
+    fun onPagePickCancelled() {
+        val message = app.getString(R.string.status_page_image_cancelled)
+        _uiState.update { it.copy(statusMessage = message, isBusy = false) }
+        speakSystem(message)
+    }
+
+    fun onPageBitmapReady(bitmap: Bitmap?) {
+        if (bitmap == null) {
+            val message = app.getString(R.string.error_ocr_load)
+            _uiState.update { it.copy(statusMessage = message, isBusy = false) }
+            speakSystem(message)
+            return
+        }
+        ocrJob?.cancel()
+        ocrJob = viewModelScope.launch {
+            val scanning = app.getString(R.string.status_ocr_scanning)
+            _uiState.update { it.copy(isBusy = true, statusMessage = scanning) }
+            speakSystem(scanning)
+            val language = _uiState.value.inputLanguage
+            val result = withContext(Dispatchers.IO) {
+                ocrClient.recognize(bitmap, language)
+            }
+            bitmap.recycle()
+            result.fold(
+                onSuccess = { page -> handleOcrSuccess(page) },
+                onFailure = {
+                    val message = app.getString(R.string.error_ocr_failed)
+                    _uiState.update { it.copy(isBusy = false, statusMessage = message) }
+                    speakSystem(message)
+                }
+            )
+        }
+    }
+
+    fun onPageBytesReady(bytes: ByteArray?) {
+        if (bytes == null || bytes.isEmpty()) {
+            val message = app.getString(R.string.error_ocr_load)
+            _uiState.update { it.copy(statusMessage = message, isBusy = false) }
+            speakSystem(message)
+            return
+        }
+        ocrJob?.cancel()
+        ocrJob = viewModelScope.launch {
+            val scanning = app.getString(R.string.status_ocr_scanning)
+            _uiState.update { it.copy(isBusy = true, statusMessage = scanning) }
+            speakSystem(scanning)
+            val bitmap = withContext(Dispatchers.IO) {
+                PageImageLoader.decodeBytes(bytes)
+            }
+            if (bitmap == null) {
+                val message = app.getString(R.string.error_ocr_decode)
+                _uiState.update { it.copy(isBusy = false, statusMessage = message) }
+                speakSystem(message)
+                return@launch
+            }
+            val language = _uiState.value.inputLanguage
+            val result = withContext(Dispatchers.IO) {
+                ocrClient.recognize(bitmap, language)
+            }
+            bitmap.recycle()
+            result.fold(
+                onSuccess = { page -> handleOcrSuccess(page) },
+                onFailure = {
+                    val message = app.getString(R.string.error_ocr_failed)
+                    _uiState.update { it.copy(isBusy = false, statusMessage = message) }
+                    speakSystem(message)
+                }
+            )
+        }
+    }
+
     override fun onCleared() {
         tutorJob?.cancel()
+        ocrJob?.cancel()
+        ocrClient.close()
         speechClient.release()
         ttsClient.shutdown()
         super.onCleared()
@@ -302,6 +449,28 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 askTutor(command.text)
             }
+            VoiceCommand.ReadPage -> {
+                _uiState.update {
+                    it.copy(isListening = false, lastHeard = text, selectedMode = EducationMode.READ)
+                }
+                requestPageImage(PageImagePurpose.READ)
+            }
+            VoiceCommand.ReadNextParagraph -> {
+                _uiState.update { it.copy(isListening = false, lastHeard = text) }
+                readNextParagraph()
+            }
+            VoiceCommand.SummarizePage -> {
+                _uiState.update {
+                    it.copy(isListening = false, lastHeard = text, selectedMode = EducationMode.READ)
+                }
+                summarizeOrCapture(PageImagePurpose.SUMMARIZE)
+            }
+            VoiceCommand.ExplainPage -> {
+                _uiState.update {
+                    it.copy(isListening = false, lastHeard = text, selectedMode = EducationMode.READ)
+                }
+                summarizeOrCapture(PageImagePurpose.EXPLAIN)
+            }
             is VoiceCommand.Heard -> {
                 val decision = orchestrator.decide(
                     OrchestratorRequest(
@@ -313,7 +482,9 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                 _uiState.update {
                     it.copy(isListening = false, lastHeard = command.text)
                 }
-                if (decision.useTutor) {
+                if (_uiState.value.selectedMode == EducationMode.READ) {
+                    requestPageImage(PageImagePurpose.READ)
+                } else if (decision.useTutor) {
                     askTutor(command.text)
                 } else {
                     val label = _uiState.value.selectedMode?.let { app.getString(it.labelRes) }.orEmpty()
@@ -356,7 +527,107 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     private fun promptForMode(mode: EducationMode): String = when (mode) {
         EducationMode.LEARN -> app.getString(R.string.status_learn_ready)
         EducationMode.ASK -> app.getString(R.string.status_ask_ready)
+        EducationMode.READ -> app.getString(R.string.status_read_ready)
         else -> app.getString(R.string.status_voice_mode_selected, app.getString(mode.labelRes))
+    }
+
+    private fun requestPageImage(purpose: PageImagePurpose) {
+        pendingPagePurpose = purpose
+        val message = app.getString(R.string.status_choose_page_photo)
+        _uiState.update {
+            it.copy(
+                selectedMode = EducationMode.READ,
+                needsPageImage = true,
+                statusMessage = message
+            )
+        }
+        speakSystem(message)
+    }
+
+    private fun summarizeOrCapture(purpose: PageImagePurpose) {
+        val page = pageText
+        if (page == null || !page.isReadable) {
+            requestPageImage(purpose)
+            return
+        }
+        when (purpose) {
+            PageImagePurpose.SUMMARIZE -> askTutor(app.getString(R.string.tutor_summarize_page, page.fullText.take(3500)))
+            PageImagePurpose.EXPLAIN -> askTutor(app.getString(R.string.tutor_explain_page, page.fullText.take(3500)))
+            PageImagePurpose.READ -> speakPage(page)
+        }
+    }
+
+    private fun handleOcrSuccess(page: PageText) {
+        if (!page.isReadable) {
+            val message = app.getString(R.string.error_ocr_unclear)
+            _uiState.update { it.copy(isBusy = false, statusMessage = message) }
+            speakSystem(message)
+            return
+        }
+        pageText = page
+        paragraphIndex = 0
+        _uiState.update { it.copy(isBusy = false, selectedMode = EducationMode.READ) }
+        when (pendingPagePurpose) {
+            PageImagePurpose.READ -> speakPage(page)
+            PageImagePurpose.SUMMARIZE -> askTutor(app.getString(R.string.tutor_summarize_page, page.fullText.take(3500)))
+            PageImagePurpose.EXPLAIN -> askTutor(app.getString(R.string.tutor_explain_page, page.fullText.take(3500)))
+        }
+    }
+
+    private fun speakPage(page: PageText) {
+        val spoken = if (page.fullText.length <= 1800) {
+            page.fullText
+        } else {
+            val first = page.paragraphs.firstOrNull().orEmpty()
+            paragraphIndex = 1
+            app.getString(R.string.status_ocr_first_paragraph, first)
+        }
+        _uiState.update { it.copy(statusMessage = spoken) }
+        speakSource(spoken)
+    }
+
+    private fun readNextParagraph() {
+        val page = pageText
+        if (page == null || page.paragraphs.isEmpty()) {
+            val message = app.getString(R.string.error_ocr_no_page)
+            _uiState.update { it.copy(statusMessage = message) }
+            speakSystem(message)
+            return
+        }
+        if (paragraphIndex >= page.paragraphs.size) {
+            val message = app.getString(R.string.status_ocr_end)
+            _uiState.update { it.copy(statusMessage = message) }
+            speakSystem(message)
+            return
+        }
+        val paragraph = page.paragraphs[paragraphIndex]
+        paragraphIndex += 1
+        _uiState.update { it.copy(statusMessage = paragraph) }
+        speakSource(paragraph)
+    }
+
+    private fun speakSource(text: String) {
+        ttsClient.speak(text, scriptLanguage(text), forceOverTalkBack = false)
+    }
+
+    private fun scriptLanguage(text: String): AppLanguage {
+        var telugu = 0
+        var tamil = 0
+        var hindi = 0
+        for (char in text) {
+            when (char.code) {
+                in 0x0C00..0x0C7F -> telugu++
+                in 0x0B80..0x0BFF -> tamil++
+                in 0x0900..0x097F -> hindi++
+            }
+        }
+        val best = maxOf(telugu, tamil, hindi)
+        return when {
+            best == 0 -> AppLanguage.ENGLISH
+            telugu == best -> AppLanguage.TELUGU
+            tamil == best -> AppLanguage.TAMIL
+            else -> AppLanguage.HINDI
+        }
     }
 
     private fun messageForAiFailure(reason: FailureReason): String = when (reason) {
