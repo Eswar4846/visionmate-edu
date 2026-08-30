@@ -403,6 +403,88 @@ fun HomeScreen(
 
             Spacer(modifier = Modifier.height(12.dp))
 
+            if (
+                uiState.selectedMode == EducationMode.LEARN ||
+                uiState.selectedMode == EducationMode.ASK
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            viewModel.onMakeEasier()
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(56.dp),
+                        border = BorderStroke(2.dp, VisionMateGold)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.make_easier_button),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = VisionMateGold
+                        )
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            viewModel.onMakeHarder()
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(56.dp),
+                        border = BorderStroke(2.dp, VisionMateGold)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.make_harder_button),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = VisionMateGold
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(12.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            viewModel.onAnotherExample()
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(56.dp),
+                        border = BorderStroke(2.dp, VisionMateGold)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.another_example_button),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = VisionMateGold
+                        )
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            viewModel.onTestMeAgain()
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(56.dp),
+                        border = BorderStroke(2.dp, VisionMateGold)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.test_me_again_button),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = VisionMateGold
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(12.dp))
+            }
+
             if (uiState.selectedMode == EducationMode.QUIZ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),

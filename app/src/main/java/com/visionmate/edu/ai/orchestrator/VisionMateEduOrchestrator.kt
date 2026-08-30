@@ -3,6 +3,7 @@ package com.visionmate.edu.ai.orchestrator
 import com.visionmate.edu.ai.provider.ChatResult
 import com.visionmate.edu.ai.provider.FailureReason
 import com.visionmate.edu.data.NetworkStatus
+import com.visionmate.edu.education.tutor.AdaptKind
 import com.visionmate.edu.education.tutor.EducationTutor
 import com.visionmate.edu.speech.language.AppLanguage
 import com.visionmate.edu.speech.stt.VoiceCommand
@@ -147,6 +148,26 @@ class VisionMateEduOrchestrator(
             correctSoFar,
             isLast
         )
+    }
+
+    fun noteTopic(raw: String) {
+        tutor.noteTopic(raw)
+    }
+
+    fun learnerTopic(): String? = tutor.learnerTopic()
+
+    fun noteQuizResult(correct: Boolean) {
+        tutor.noteQuizResult(correct)
+    }
+
+    suspend fun adapt(kind: AdaptKind, outputLanguage: AppLanguage): ChatResult {
+        if (!aiConfigured) {
+            return ChatResult.Failure(FailureReason.NOT_CONFIGURED)
+        }
+        if (!networkStatus.isOnline()) {
+            return ChatResult.Failure(FailureReason.OFFLINE)
+        }
+        return tutor.adapt(kind, outputLanguage)
     }
 
     suspend fun teach(studentUtterance: String, outputLanguage: AppLanguage): ChatResult {

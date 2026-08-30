@@ -14,8 +14,8 @@ android {
         applicationId = "com.visionmate.edu"
         minSdk = 26
         targetSdk = 36
-        versionCode = 18
-        versionName = "0.12.0"
+        versionCode = 19
+        versionName = "0.13.0"
         vectorDrawables.useSupportLibrary = true
         val localProperties = Properties()
         val localFile = rootProject.file("local.properties")

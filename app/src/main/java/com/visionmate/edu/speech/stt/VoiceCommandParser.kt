@@ -1,5 +1,6 @@
 package com.visionmate.edu.speech.stt
 
+import com.visionmate.edu.education.tutor.AdaptKind
 import com.visionmate.edu.speech.language.AppLanguage
 import com.visionmate.edu.ui.home.EducationMode
 
@@ -29,6 +30,8 @@ sealed interface VoiceCommand {
     data class StartQuiz(val topic: String?, val questionCount: Int, val fromPage: Boolean) : VoiceCommand
     data object NextQuizQuestion : VoiceCommand
     data object StopQuiz : VoiceCommand
+    data class AdaptTeaching(val kind: AdaptKind) : VoiceCommand
+    data object TestMeAgain : VoiceCommand
     data class Heard(val text: String) : VoiceCommand
 }
 
@@ -120,6 +123,27 @@ object VoiceCommandParser {
                 return VoiceCommand.NextQuizQuestion
             remainder.matches(Regex("stop( the)? quiz|end( the)? quiz|finish( the)? quiz")) ->
                 return VoiceCommand.StopQuiz
+            remainder.matches(
+                Regex(
+                    "make it easier|too hard|too difficult|explain simply|" +
+                        "explain like i('?m| am) a beginner"
+                )
+            ) -> return VoiceCommand.AdaptTeaching(AdaptKind.EASIER)
+            remainder.matches(
+                Regex("make it harder|too easy|more challenging|go deeper|make it more advanced")
+            ) -> return VoiceCommand.AdaptTeaching(AdaptKind.HARDER)
+            remainder.matches(
+                Regex("give me (another |a )?(real-world )?example|another example")
+            ) -> return VoiceCommand.AdaptTeaching(AdaptKind.ANOTHER_EXAMPLE)
+            remainder.matches(Regex("explain again")) ->
+                return VoiceCommand.AdaptTeaching(AdaptKind.EXPLAIN_AGAIN)
+            remainder.matches(Regex("explain step by step|explain it step by step")) ->
+                return VoiceCommand.AdaptTeaching(AdaptKind.EXPLAIN_STEP_BY_STEP)
+            remainder.matches(
+                Regex("i don'?t understand|i am confused|i'm confused|that was confusing|help me understand")
+            ) -> return VoiceCommand.AdaptTeaching(AdaptKind.CONFUSED)
+            remainder.matches(Regex("test me again|quiz me again")) ->
+                return VoiceCommand.TestMeAgain
         }
 
         Regex("^(please )?solve (.+)$").find(remainder)?.let { match ->

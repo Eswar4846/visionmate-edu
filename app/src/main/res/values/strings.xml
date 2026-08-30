@@ -16,8 +16,13 @@
     <string name="status_heard_partial">Hearing: %1$s</string>
     <string name="status_wake_acknowledged">Yes. What would you like to do?</string>
     <string name="status_voice_mode_selected">%1$s selected. This feature will be connected in a later phase.</string>
-    <string name="status_learn_ready">Learn mode. Tell me a topic. For example, say teach me photosynthesis.</string>
-    <string name="status_ask_ready">Ask mode. Ask a question about your lesson.</string>
+    <string name="status_learn_ready">Learn mode. Tell me a topic. Then you can say make it easier, make it harder, give me another example, or test me again.</string>
+    <string name="status_ask_ready">Ask mode. Ask a question about your lesson. You can also say make it easier or give me another example.</string>
+    <string name="status_personalize_no_topic">Tell me a topic first. For example, say teach me photosynthesis, then say test me again.</string>
+    <string name="make_easier_button">Make easier</string>
+    <string name="make_harder_button">Make harder</string>
+    <string name="another_example_button">Another example</string>
+    <string name="test_me_again_button">Test me again</string>
     <string name="status_read_ready">Read mode. Say read this, take a live page photo, or choose a gallery photo.</string>
     <string name="status_live_camera">Camera is ready. Point it at a page or diagram, then tap Read this page or Explain this diagram. I will not save the photo.</string>
     <string name="status_diagram_camera">Point the camera at the diagram, then tap Explain this diagram or say what is this. I will not save the photo.</string>
@@ -124,7 +129,7 @@
     <string name="mode_camera">Camera</string>
     <string name="mode_ask_desc">Ask mode. Ask VisionMate a question about your lesson.</string>
     <string name="mode_read_desc">Read mode. Point the camera at a page to hear it read aloud.</string>
-    <string name="mode_learn_desc">Learn mode. Ask VisionMate to teach a topic.</string>
+    <string name="mode_learn_desc">Learn mode. Ask VisionMate to teach a topic, then make it easier or harder.</string>
     <string name="mode_translate_desc">Translate mode. Translate educational content into your language.</string>
     <string name="mode_math_desc">Math mode. Show a problem to the camera or say solve, then hear the steps.</string>
     <string name="mode_quiz_desc">Quiz mode. Practice with spoken questions. Answer by voice.</string>

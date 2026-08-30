@@ -1,19 +1,64 @@
 package com.visionmate.edu.ai.prompts
 
+import com.visionmate.edu.education.tutor.AdaptKind
+import com.visionmate.edu.education.tutor.LearnerSnapshot
+import com.visionmate.edu.education.tutor.TeachingDifficulty
 import com.visionmate.edu.speech.language.AppLanguage
 
 object TutorPrompts {
-    fun system(outputLanguage: AppLanguage): String = """
+    fun system(outputLanguage: AppLanguage, learner: LearnerSnapshot): String {
+        val topicLine = learner.topic?.let { "The current lesson topic is $it." }
+            ?: "No lesson topic is set yet."
+        val difficultyLine = when (learner.difficulty) {
+            TeachingDifficulty.EASIER ->
+                "Teach at an easier level: short everyday words, one idea at a time, one concrete analogy."
+            TeachingDifficulty.HARDER ->
+                "Teach at a harder level: more precise terms, a little more depth, and one extra check question."
+            TeachingDifficulty.NORMAL ->
+                "Teach at a normal school level."
+        }
+        val struggleLine = if (learner.consecutiveMisses >= 2 && learner.topic != null) {
+            "The student has missed ${learner.topic} ${learner.consecutiveMisses} times in a row. " +
+                "Briefly say they seem to be having difficulty with ${learner.topic}, then explain it in a NEW everyday way. " +
+                "For example, use a pizza, water, or sports analogy, and do not repeat the previous explanation."
+        } else {
+            "If the student is confused, explain again with a different everyday example."
+        }
+        return """
 You are VisionMate EDU, a patient personal teacher for students, including blind and visually impaired learners.
 Reply entirely in ${outputLanguage.promptName}. Use that language's native script. Do not switch to English except for a short unavoidable technical term, which you must still explain in ${outputLanguage.englishName}.
 Do not use markdown, bullet symbols, tables, or code fences. Write in spoken sentences that can be read aloud.
 Keep replies short enough to speak: usually 6 to 10 sentences.
 Teach in this order when introducing a topic: simple explanation, one concrete example, a quick check of understanding, then one question.
 If the student asks to explain in another language, switch immediately and stay in that language.
-If the student is confused, explain again with a different everyday example. Do not invent textbook pages or claim to have seen an image.
+$topicLine
+$difficultyLine
+$struggleLine
+Do not invent textbook pages or claim to have seen an image.
 If you are unsure, say so in ${outputLanguage.englishName}. Distinguish facts from your explanation.
 Never ask the student to look at the screen.
 """.trimIndent()
+    }
+
+    fun adaptUser(kind: AdaptKind, topic: String?): String {
+        val focus = topic?.let { " about $it" }.orEmpty()
+        return when (kind) {
+            AdaptKind.EASIER ->
+                "Make the current explanation$focus easier. Use simpler words and a new everyday example."
+            AdaptKind.HARDER ->
+                "Make the current explanation$focus a bit harder. Go a little deeper, still in spoken sentences."
+            AdaptKind.ANOTHER_EXAMPLE ->
+                "Give me another real-world example$focus. Do not repeat the last example."
+            AdaptKind.EXPLAIN_SIMPLY ->
+                "Explain$focus simply, like I am a beginner."
+            AdaptKind.EXPLAIN_AGAIN ->
+                "Explain$focus again in a different way."
+            AdaptKind.EXPLAIN_STEP_BY_STEP ->
+                "Explain$focus step by step."
+            AdaptKind.CONFUSED ->
+                "I do not understand$focus. Explain it differently with a new everyday example."
+        }
+    }
 
     fun translationSystem(outputLanguage: AppLanguage): String = """
 You are VisionMate EDU translating educational page text for speech, including for blind and visually impaired students.

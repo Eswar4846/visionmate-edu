@@ -12,6 +12,7 @@ import com.visionmate.edu.ai.provider.ChatResult
 import com.visionmate.edu.ai.provider.FailureReason
 import com.visionmate.edu.ai.provider.OpenAiCompatibleChatProvider
 import com.visionmate.edu.data.NetworkStatus
+import com.visionmate.edu.education.tutor.AdaptKind
 import com.visionmate.edu.education.tutor.EducationTutor
 import com.visionmate.edu.education.tutor.MathReplyParser
 import com.visionmate.edu.education.tutor.QuizItem
@@ -739,10 +740,12 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             }
             VoiceCommand.ExplainMathSteps -> {
                 _uiState.update { it.copy(isListening = false, lastHeard = text) }
-                if (quizAwaitingAnswer()) {
+                if (_uiState.value.selectedMode == EducationMode.MATH) {
+                    speakMathSteps()
+                } else if (quizAwaitingAnswer()) {
                     speakCurrentQuizQuestion()
                 } else {
-                    speakMathSteps()
+                    adaptTeaching(AdaptKind.EXPLAIN_AGAIN)
                 }
             }
             VoiceCommand.SpeakSlow -> {
@@ -900,9 +903,14 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                 if (command.fromPage) {
                     requestQuizFromPage()
                 } else if (command.topic.isNullOrBlank()) {
-                    val message = promptForMode(EducationMode.QUIZ)
-                    _uiState.update { it.copy(statusMessage = message, quizActive = false) }
-                    speakSystem(message)
+                    val remembered = orchestrator.learnerTopic()
+                    if (remembered.isNullOrBlank()) {
+                        val message = promptForMode(EducationMode.QUIZ)
+                        _uiState.update { it.copy(statusMessage = message, quizActive = false) }
+                        speakSystem(message)
+                    } else {
+                        startQuizOnTopic(remembered)
+                    }
                 } else {
                     startQuizOnTopic(command.topic)
                 }
@@ -914,6 +922,14 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             VoiceCommand.StopQuiz -> {
                 _uiState.update { it.copy(isListening = false, lastHeard = text) }
                 stopQuiz()
+            }
+            is VoiceCommand.AdaptTeaching -> {
+                _uiState.update { it.copy(isListening = false, lastHeard = text) }
+                adaptTeaching(command.kind)
+            }
+            VoiceCommand.TestMeAgain -> {
+                _uiState.update { it.copy(isListening = false, lastHeard = text) }
+                onTestMeAgain()
             }
             is VoiceCommand.TranslatePage -> {
                 _uiState.update {
@@ -999,6 +1015,8 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         is VoiceCommand.StartQuiz,
         VoiceCommand.NextQuizQuestion,
         VoiceCommand.StopQuiz,
+        is VoiceCommand.AdaptTeaching,
+        VoiceCommand.TestMeAgain,
         VoiceCommand.ReadPage,
         VoiceCommand.ExplainPage,
         VoiceCommand.SummarizePage,
@@ -1067,6 +1085,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun askTutor(studentUtterance: String) {
+        orchestrator.noteTopic(studentUtterance)
         val generation = nextAiGeneration()
         tutorJob = viewModelScope.launch {
             val thinking = app.getString(R.string.status_thinking)
@@ -1209,11 +1228,71 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         generateQuiz(cleaned, fromPage = false)
     }
 
+    fun onMakeEasier() {
+        adaptTeaching(AdaptKind.EASIER)
+    }
+
+    fun onMakeHarder() {
+        adaptTeaching(AdaptKind.HARDER)
+    }
+
+    fun onAnotherExample() {
+        adaptTeaching(AdaptKind.ANOTHER_EXAMPLE)
+    }
+
+    fun onTestMeAgain() {
+        val topic = orchestrator.learnerTopic()
+        if (topic.isNullOrBlank()) {
+            val message = app.getString(R.string.status_personalize_no_topic)
+            _uiState.update { it.copy(statusMessage = message) }
+            speakSystem(message)
+            return
+        }
+        startQuizOnTopic(topic)
+    }
+
+    private fun adaptTeaching(kind: AdaptKind) {
+        if (quizAwaitingAnswer()) {
+            quizSession = null
+            _uiState.update { it.copy(quizActive = false) }
+        }
+        val nextMode = when (_uiState.value.selectedMode) {
+            EducationMode.ASK -> EducationMode.ASK
+            else -> EducationMode.LEARN
+        }
+        _uiState.update { it.copy(selectedMode = nextMode) }
+        val generation = nextAiGeneration()
+        tutorJob = viewModelScope.launch {
+            val thinking = app.getString(R.string.status_thinking)
+            _uiState.update { it.copy(isBusy = true, isListening = false, statusMessage = thinking) }
+            speakSystem(thinking)
+            try {
+                when (val result = orchestrator.adapt(kind, _uiState.value.outputLanguage)) {
+                    is ChatResult.Success -> applyIfCurrent(generation) {
+                        _uiState.update { it.copy(isBusy = false, statusMessage = result.text) }
+                        speakTutor(result.text)
+                    }
+                    is ChatResult.Failure -> applyIfCurrent(generation) {
+                        val message = messageForAiFailure(result.reason)
+                        _uiState.update { it.copy(isBusy = false, statusMessage = message) }
+                        speakSystem(message)
+                    }
+                }
+            } catch (cancelled: CancellationException) {
+                applyIfCurrent(generation) {
+                    _uiState.update { it.copy(isBusy = false) }
+                }
+                throw cancelled
+            }
+        }
+    }
+
     private fun generateQuizFromPage(source: String) {
         generateQuiz(source, fromPage = true)
     }
 
     private fun generateQuiz(source: String, fromPage: Boolean) {
+        orchestrator.noteTopic(if (fromPage) source.take(80) else source)
         val generation = nextAiGeneration()
         tutorJob = viewModelScope.launch {
             val thinking = app.getString(R.string.status_quiz_preparing)
@@ -1322,6 +1401,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                 ) {
                     is ChatResult.Success -> applyIfCurrent(generation) {
                         val grade = QuizReplyParser.parseGrade(result.text, result.text)
+                        orchestrator.noteQuizResult(grade.correct)
                         if (grade.correct) {
                             session.correct += 1
                         }

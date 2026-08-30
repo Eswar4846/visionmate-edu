@@ -11,6 +11,31 @@ class EducationTutor(
     private val provider: ChatCompletionProvider
 ) {
     private val history = ArrayDeque<ChatMessage>()
+    private val learner = LearnerProfile()
+
+    fun learnerTopic(): String? = learner.topic
+
+    fun noteTopic(raw: String) {
+        learner.noteTopic(raw)
+    }
+
+    fun setDifficulty(value: TeachingDifficulty) {
+        learner.setDifficulty(value)
+    }
+
+    fun noteQuizResult(correct: Boolean) {
+        learner.noteQuizResult(correct)
+    }
+
+    suspend fun adapt(kind: AdaptKind, outputLanguage: AppLanguage): ChatResult {
+        when (kind) {
+            AdaptKind.EASIER -> learner.setDifficulty(TeachingDifficulty.EASIER)
+            AdaptKind.HARDER -> learner.setDifficulty(TeachingDifficulty.HARDER)
+            AdaptKind.EXPLAIN_SIMPLY -> learner.setDifficulty(TeachingDifficulty.EASIER)
+            else -> Unit
+        }
+        return respond(TutorPrompts.adaptUser(kind, learner.topic), outputLanguage)
+    }
 
     suspend fun explainDiagram(
         jpegBase64: String,
@@ -161,7 +186,7 @@ class EducationTutor(
     suspend fun respond(studentUtterance: String, outputLanguage: AppLanguage): ChatResult {
         val userMessage = ChatMessage(ChatRole.USER, studentUtterance.trim())
         val messages = buildList {
-            add(ChatMessage(ChatRole.SYSTEM, TutorPrompts.system(outputLanguage)))
+            add(ChatMessage(ChatRole.SYSTEM, TutorPrompts.system(outputLanguage, learner.snapshot())))
             addAll(history)
             add(userMessage)
         }
@@ -188,7 +213,7 @@ class EducationTutor(
     }
 
     companion object {
-        private const val MAX_TURNS = 6
+        private const val MAX_TURNS = 8
     }
 }
 
