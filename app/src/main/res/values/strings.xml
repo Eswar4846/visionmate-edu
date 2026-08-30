@@ -100,6 +100,12 @@
     <string name="quiz_stop_button">Stop quiz</string>
     <string name="status_mode_not_ready">%1$s is selected, but that feature is not connected yet. Say Learn or Ask to use the tutor, or say teach me a topic.</string>
     <string name="error_ai_not_configured">The AI tutor is not configured. Add visionmate.ai.api.key to local.properties, then rebuild. Production apps should send this key through a secure backend.</string>
+    <string name="status_offline_ready">Internet connection unavailable. Some VisionMate features are limited. I can still read a page, speak, and use the microphone if this phone has offline speech.</string>
+    <string name="status_offline_limited">That needs internet. I can still read a printed page with the camera and speak. Tutor, quiz, math solve, diagrams, and translation need a connection.</string>
+    <string name="status_online_again">Internet is back. Tutor, quiz, translate, and diagrams are available again.</string>
+    <string name="status_offline_read_instead">Translation needs internet. I will read the page as printed instead.</string>
+    <string name="error_speech_offline">Speech recognition on this phone needs internet right now. I can still read a page with the camera.</string>
+    <string name="status_offline_banner">Offline. Page reading still works. Tutor and translate need internet.</string>
     <string name="error_ai_offline">Internet connection unavailable. Some VisionMate features are limited.</string>
     <string name="error_ai_unauthorized">The AI service rejected the request. Check the API key.</string>
     <string name="error_ai_rate_limited">The AI service is busy. Please try again in a moment.</string>

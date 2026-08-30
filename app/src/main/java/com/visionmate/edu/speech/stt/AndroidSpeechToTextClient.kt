@@ -20,7 +20,7 @@ class AndroidSpeechToTextClient(
 
     override fun isAvailable(): Boolean = SpeechRecognizer.isRecognitionAvailable(context)
 
-    override fun startListening(languageTag: String) {
+    override fun startListening(languageTag: String, preferOffline: Boolean) {
         mainHandler.post {
             stopInternal()
             if (!isAvailable()) {
@@ -40,6 +40,9 @@ class AndroidSpeechToTextClient(
                 putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
                 putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
                 putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, context.packageName)
+                if (preferOffline) {
+                    putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+                }
             }
             created.startListening(intent)
         }

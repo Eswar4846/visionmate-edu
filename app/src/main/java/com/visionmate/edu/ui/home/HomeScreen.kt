@@ -195,6 +195,17 @@ fun HomeScreen(
                 textAlign = TextAlign.Center,
                 modifier = Modifier.padding(top = 4.dp)
             )
+            if (!uiState.isOnline) {
+                Text(
+                    text = stringResource(R.string.status_offline_banner),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = VisionMateGold,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier
+                        .padding(top = 12.dp)
+                        .semantics { liveRegion = LiveRegionMode.Polite }
+                )
+            }
             Text(
                 text = stringResource(R.string.voice_first_hint),
                 style = MaterialTheme.typography.bodyLarge,

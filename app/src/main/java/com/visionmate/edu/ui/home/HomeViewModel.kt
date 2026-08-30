@@ -64,7 +64,8 @@ data class HomeUiState(
     val galleryImages: List<DeviceImage> = emptyList(),
     val quizActive: Boolean = false,
     val classroomRole: ClassroomRole = ClassroomRole.TEACHER,
-    val classroomTurnTaking: Boolean = true
+    val classroomTurnTaking: Boolean = true,
+    val isOnline: Boolean = true
 )
 
 private data class QuizSession(
@@ -110,9 +111,10 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     )
 
     private val chatProvider = OpenAiCompatibleChatProvider.fromBuildConfig()
+    private val networkStatus = NetworkStatus(application)
     private val orchestrator = VisionMateEduOrchestrator(
         tutor = EducationTutor(chatProvider),
-        networkStatus = NetworkStatus(application),
+        networkStatus = networkStatus,
         aiConfigured = chatProvider.isConfigured
     )
     private var tutorJob: Job? = null
@@ -134,9 +136,39 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     private var studentLanguage: AppLanguage = AppLanguage.TELUGU
 
     private val _uiState = MutableStateFlow(
-        HomeUiState(statusMessage = app.getString(R.string.status_ready))
+        HomeUiState(
+            statusMessage = if (networkStatus.isOnline()) {
+                app.getString(R.string.status_ready)
+            } else {
+                app.getString(R.string.status_offline_ready)
+            },
+            isOnline = networkStatus.isOnline()
+        )
     )
     val uiState: StateFlow<HomeUiState> = _uiState.asStateFlow()
+
+    init {
+        viewModelScope.launch {
+            var first = true
+            networkStatus.online.collect { online ->
+                val wasOnline = _uiState.value.isOnline
+                _uiState.update { it.copy(isOnline = online) }
+                if (first) {
+                    first = false
+                    return@collect
+                }
+                if (!online && wasOnline) {
+                    val message = app.getString(R.string.status_offline_ready)
+                    _uiState.update { it.copy(statusMessage = message) }
+                    speakSystem(message)
+                } else if (online && !wasOnline) {
+                    val message = app.getString(R.string.status_online_again)
+                    _uiState.update { it.copy(statusMessage = message) }
+                    speakSystem(message)
+                }
+            }
+        }
+    }
 
     fun onMicrophoneToggled() {
         if (_uiState.value.isListening) {
@@ -179,7 +211,10 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                 statusMessage = listeningMessage
             )
         }
-        speechClient.startListening(_uiState.value.inputLanguage.bcp47)
+        speechClient.startListening(
+            _uiState.value.inputLanguage.bcp47,
+            preferOffline = !networkStatus.isOnline()
+        )
     }
 
     fun onMicrophonePermissionDenied() {
@@ -213,6 +248,14 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         }
         if (mode == EducationMode.LIVE_TRANSLATE) {
             closeLiveCamera()
+            if (!networkStatus.isOnline()) {
+                val message = app.getString(R.string.status_offline_limited)
+                _uiState.update {
+                    it.copy(selectedMode = mode, statusMessage = message)
+                }
+                speakSystem(message)
+                return
+            }
             teacherLanguage = _uiState.value.inputLanguage
             studentLanguage = _uiState.value.outputLanguage
             if (teacherLanguage == studentLanguage) {
@@ -244,6 +287,19 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         val message = promptForMode(mode)
         _uiState.update { it.copy(selectedMode = mode, statusMessage = message) }
         speakSystem(message)
+    }
+
+    private fun promptForMode(mode: EducationMode): String {
+        if (!networkStatus.isOnline() && modeNeedsInternet(mode)) {
+            return app.getString(R.string.status_offline_limited)
+        }
+        return spokenPromptForMode(mode)
+    }
+
+    private fun modeNeedsInternet(mode: EducationMode): Boolean = when (mode) {
+        EducationMode.READ -> false
+        EducationMode.CAMERA -> false
+        else -> true
     }
 
     fun onRepeatRequested() {
@@ -405,6 +461,12 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
 
     fun requestMath() {
         _uiState.update { it.copy(selectedMode = EducationMode.MATH) }
+        if (!networkStatus.isOnline()) {
+            val message = app.getString(R.string.status_offline_limited)
+            _uiState.update { it.copy(statusMessage = message) }
+            speakSystem(message)
+            return
+        }
         if (_uiState.value.showLiveCamera) {
             requestLiveCapture(PageImagePurpose.MATH)
             return
@@ -1646,7 +1708,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         speakThen(text, _uiState.value.outputLanguage, forceOverTalkBack = true, then)
     }
 
-    private fun promptForMode(mode: EducationMode): String = when (mode) {
+    private fun spokenPromptForMode(mode: EducationMode): String = when (mode) {
         EducationMode.LEARN -> app.getString(R.string.status_learn_ready)
         EducationMode.ASK -> app.getString(R.string.status_ask_ready)
         EducationMode.READ -> app.getString(R.string.status_read_ready)
@@ -1868,6 +1930,12 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             speakPage(page)
             return
         }
+        if (!networkStatus.isOnline()) {
+            val message = app.getString(R.string.status_offline_read_instead)
+            _uiState.update { it.copy(statusMessage = message) }
+            speakSystem(message, then = { speakPage(page) })
+            return
+        }
         translatePageWithAi(page, output)
     }
 
@@ -2037,7 +2105,11 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS ->
             app.getString(R.string.error_mic_permission_denied)
         SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT ->
-            app.getString(R.string.error_speech_network)
+            if (networkStatus.isOnline()) {
+                app.getString(R.string.error_speech_network)
+            } else {
+                app.getString(R.string.error_speech_offline)
+            }
         SpeechRecognizer.ERROR_NO_MATCH -> app.getString(R.string.error_speech_no_match)
         SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> app.getString(R.string.error_speech_busy)
         SpeechRecognizer.ERROR_SERVER -> app.getString(R.string.error_speech_server)
