@@ -8,7 +8,8 @@ enum class ChatRole(val apiValue: String) {
 
 data class ChatMessage(
     val role: ChatRole,
-    val content: String
+    val content: String,
+    val jpegBase64: String? = null
 )
 
 sealed interface ChatResult {

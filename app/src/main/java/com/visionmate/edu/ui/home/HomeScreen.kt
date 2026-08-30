@@ -507,7 +507,11 @@ fun HomeScreen(
                 onCaptureFailed = viewModel::onLiveCaptureFailed,
                 onReadPage = {
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    viewModel.requestLiveCapture()
+                    viewModel.requestReadCapture()
+                },
+                onExplainDiagram = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    viewModel.requestDiagram()
                 },
                 onSpeak = {
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)

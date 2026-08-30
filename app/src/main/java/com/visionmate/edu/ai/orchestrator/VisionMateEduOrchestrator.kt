@@ -46,6 +46,20 @@ class VisionMateEduOrchestrator(
         return OrchestratorDecision(useTutor = false)
     }
 
+    suspend fun explainDiagram(
+        jpegBase64: String,
+        outputLanguage: AppLanguage,
+        printedLabels: String = ""
+    ): ChatResult {
+        if (!aiConfigured) {
+            return ChatResult.Failure(FailureReason.NOT_CONFIGURED)
+        }
+        if (!networkStatus.isOnline()) {
+            return ChatResult.Failure(FailureReason.OFFLINE)
+        }
+        return tutor.explainDiagram(jpegBase64, outputLanguage, printedLabels)
+    }
+
     suspend fun translatePage(source: String, outputLanguage: AppLanguage): ChatResult {
         if (!aiConfigured) {
             return ChatResult.Failure(FailureReason.NOT_CONFIGURED)

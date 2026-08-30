@@ -50,6 +50,7 @@ data class HomeUiState(
     val needsLiveCamera: Boolean = false,
     val showLiveCamera: Boolean = false,
     val captureLiveFrame: Boolean = false,
+    val liveCameraDiagramMode: Boolean = false,
     val showTranslateLanguagePicker: Boolean = false,
     val showDeviceGallery: Boolean = false,
     val galleryLoading: Boolean = false,
@@ -60,7 +61,8 @@ private enum class PageImagePurpose {
     READ,
     SUMMARIZE,
     EXPLAIN,
-    TRANSLATE
+    TRANSLATE,
+    DIAGRAM
 }
 
 class HomeViewModel(application: Application) : AndroidViewModel(application) {
@@ -100,6 +102,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     private var pageText: PageText? = null
     private var paragraphIndex = 0
     private var pendingPagePurpose = PageImagePurpose.READ
+    private var capturePurpose = PageImagePurpose.READ
     private var afterTts: (() -> Unit)? = null
 
     private val _uiState = MutableStateFlow(
@@ -221,21 +224,26 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     private fun requestLiveCameraFor(purpose: PageImagePurpose) {
         pendingPagePurpose = purpose
         closeDeviceGallery()
-        val translating = purpose == PageImagePurpose.TRANSLATE
-        val message = if (translating) {
-            app.getString(
+        val message = when (purpose) {
+            PageImagePurpose.TRANSLATE -> app.getString(
                 R.string.status_translate_capture,
                 languageLabel(_uiState.value.outputLanguage)
             )
-        } else {
-            app.getString(R.string.status_live_camera)
+            PageImagePurpose.DIAGRAM -> app.getString(R.string.status_diagram_camera)
+            else -> app.getString(R.string.status_live_camera)
+        }
+        val mode = when (purpose) {
+            PageImagePurpose.TRANSLATE -> EducationMode.TRANSLATE
+            PageImagePurpose.DIAGRAM -> EducationMode.CAMERA
+            else -> EducationMode.CAMERA
         }
         _uiState.update {
             it.copy(
-                selectedMode = if (translating) EducationMode.TRANSLATE else EducationMode.CAMERA,
+                selectedMode = mode,
                 needsLiveCamera = true,
                 statusMessage = message,
-                captureLiveFrame = false
+                captureLiveFrame = false,
+                liveCameraDiagramMode = purpose == PageImagePurpose.DIAGRAM
             )
         }
         speakSystem(message)
@@ -262,16 +270,42 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun requestLiveCapture() {
+    fun requestReadCapture() {
+        requestLiveCapture(PageImagePurpose.READ)
+    }
+
+    private fun requestLiveCapture(purpose: PageImagePurpose? = null) {
+        if (purpose != null) {
+            pendingPagePurpose = purpose
+        }
+        capturePurpose = pendingPagePurpose
+        tutorJob?.cancel()
+        ocrJob?.cancel()
         if (_uiState.value.isListening) {
             stopListening(null, speak = false)
         }
-        val mode = if (pendingPagePurpose == PageImagePurpose.TRANSLATE) {
-            EducationMode.TRANSLATE
-        } else {
-            EducationMode.READ
+        val mode = when (capturePurpose) {
+            PageImagePurpose.TRANSLATE -> EducationMode.TRANSLATE
+            PageImagePurpose.DIAGRAM -> EducationMode.CAMERA
+            else -> EducationMode.READ
         }
-        _uiState.update { it.copy(captureLiveFrame = true, selectedMode = mode) }
+        _uiState.update {
+            it.copy(
+                captureLiveFrame = true,
+                selectedMode = mode,
+                isBusy = false,
+                liveCameraDiagramMode = capturePurpose == PageImagePurpose.DIAGRAM
+            )
+        }
+    }
+
+    fun requestDiagram() {
+        _uiState.update { it.copy(selectedMode = EducationMode.CAMERA) }
+        if (_uiState.value.showLiveCamera) {
+            requestLiveCapture(PageImagePurpose.DIAGRAM)
+            return
+        }
+        requestLiveCameraFor(PageImagePurpose.DIAGRAM)
     }
 
     fun swapLanguages(resumeListening: Boolean? = null) {
@@ -432,6 +466,10 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             speakSystem(message)
             return
         }
+        if (capturePurpose == PageImagePurpose.DIAGRAM) {
+            explainDiagramFromBitmap(bitmap)
+            return
+        }
         ocrJob?.cancel()
         ocrJob = viewModelScope.launch {
             val scanning = app.getString(R.string.status_ocr_scanning)
@@ -462,9 +500,6 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         }
         ocrJob?.cancel()
         ocrJob = viewModelScope.launch {
-            val scanning = app.getString(R.string.status_ocr_scanning)
-            _uiState.update { it.copy(isBusy = true, statusMessage = scanning) }
-            speakSystem(scanning)
             val bitmap = withContext(Dispatchers.IO) {
                 PageImageLoader.decodeBytes(bytes)
             }
@@ -474,6 +509,14 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                 speakSystem(message)
                 return@launch
             }
+            if (pendingPagePurpose == PageImagePurpose.DIAGRAM) {
+                capturePurpose = PageImagePurpose.DIAGRAM
+                explainDiagramFromBitmap(bitmap)
+                return@launch
+            }
+            val scanning = app.getString(R.string.status_ocr_scanning)
+            _uiState.update { it.copy(isBusy = true, statusMessage = scanning) }
+            speakSystem(scanning)
             val language = _uiState.value.inputLanguage
             val result = withContext(Dispatchers.IO) {
                 ocrClient.recognize(bitmap, language)
@@ -657,7 +700,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                     it.copy(isListening = false, lastHeard = text, selectedMode = EducationMode.READ)
                 }
                 if (_uiState.value.showLiveCamera) {
-                    requestLiveCapture()
+                    requestReadCapture()
                 } else {
                     requestPageImage(PageImagePurpose.READ)
                 }
@@ -677,6 +720,12 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                     it.copy(isListening = false, lastHeard = text, selectedMode = EducationMode.READ)
                 }
                 summarizeOrCapture(PageImagePurpose.EXPLAIN)
+            }
+            VoiceCommand.ExplainDiagram -> {
+                _uiState.update {
+                    it.copy(isListening = false, lastHeard = text, selectedMode = EducationMode.CAMERA)
+                }
+                requestDiagram()
             }
             is VoiceCommand.TranslatePage -> {
                 _uiState.update {
@@ -701,7 +750,13 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                     it.copy(isListening = false, lastHeard = command.text)
                 }
                 if (_uiState.value.showLiveCamera) {
-                    requestLiveCapture()
+                    if (_uiState.value.selectedMode == EducationMode.TRANSLATE ||
+                        pendingPagePurpose == PageImagePurpose.TRANSLATE
+                    ) {
+                        requestLiveCapture()
+                    } else {
+                        requestDiagram()
+                    }
                 } else if (_uiState.value.selectedMode == EducationMode.READ) {
                     requestPageImage(PageImagePurpose.READ)
                 } else if (_uiState.value.selectedMode == EducationMode.TRANSLATE) {
@@ -726,6 +781,11 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         VoiceCommand.SpeakNormal,
         VoiceCommand.SwapLanguages,
         VoiceCommand.WakeOnly,
+        VoiceCommand.ExplainDiagram,
+        VoiceCommand.ReadPage,
+        VoiceCommand.ExplainPage,
+        VoiceCommand.SummarizePage,
+        VoiceCommand.ReadNextParagraph,
         is VoiceCommand.SelectMode,
         is VoiceCommand.SetInputLanguage,
         is VoiceCommand.SetOutputLanguage,
@@ -858,6 +918,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             PageImagePurpose.EXPLAIN -> askTutor(app.getString(R.string.tutor_explain_page, page.fullText.take(3500)))
             PageImagePurpose.READ -> speakPage(page)
             PageImagePurpose.TRANSLATE -> speakOrTranslatePage(page)
+            PageImagePurpose.DIAGRAM -> requestDiagram()
         }
     }
 
@@ -881,6 +942,59 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             PageImagePurpose.SUMMARIZE -> askTutor(app.getString(R.string.tutor_summarize_page, page.fullText.take(3500)))
             PageImagePurpose.EXPLAIN -> askTutor(app.getString(R.string.tutor_explain_page, page.fullText.take(3500)))
             PageImagePurpose.TRANSLATE -> speakOrTranslatePage(page)
+            PageImagePurpose.DIAGRAM -> requestDiagram()
+        }
+    }
+
+    private fun explainDiagramFromBitmap(bitmap: Bitmap) {
+        tutorJob?.cancel()
+        ocrJob?.cancel()
+        tutorJob = viewModelScope.launch {
+            val looking = app.getString(R.string.status_diagram_looking)
+            _uiState.update { it.copy(isBusy = true, isListening = false, statusMessage = looking) }
+            speakSystem(looking)
+            val working = withContext(Dispatchers.IO) {
+                PageImageLoader.softwareArgbCopy(bitmap)
+            }
+            if (working !== bitmap) {
+                bitmap.recycle()
+            }
+            val jpeg = withContext(Dispatchers.IO) {
+                PageImageLoader.toVisionJpegBase64(working)
+            }
+            val printedLabels = withContext(Dispatchers.IO) {
+                ocrClient.recognize(working, _uiState.value.inputLanguage)
+                    .getOrNull()
+                    ?.fullText
+                    .orEmpty()
+            }
+            working.recycle()
+            if (jpeg.isNullOrBlank()) {
+                val message = app.getString(R.string.error_diagram_prepare)
+                _uiState.update { it.copy(isBusy = false, statusMessage = message) }
+                speakSystem(message)
+                return@launch
+            }
+            try {
+                when (val result = orchestrator.explainDiagram(
+                    jpeg,
+                    _uiState.value.outputLanguage,
+                    printedLabels
+                )) {
+                    is ChatResult.Success -> {
+                        _uiState.update { it.copy(isBusy = false, statusMessage = result.text) }
+                        speakTutor(result.text)
+                    }
+                    is ChatResult.Failure -> {
+                        val message = messageForAiFailure(result.reason)
+                        _uiState.update { it.copy(isBusy = false, statusMessage = message) }
+                        speakSystem(message)
+                    }
+                }
+            } catch (cancelled: CancellationException) {
+                _uiState.update { it.copy(isBusy = false) }
+                throw cancelled
+            }
         }
     }
 

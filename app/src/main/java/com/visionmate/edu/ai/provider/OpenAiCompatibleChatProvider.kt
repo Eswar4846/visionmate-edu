@@ -39,7 +39,7 @@ class OpenAiCompatibleChatProvider(
                         put(
                             JSONObject().apply {
                                 put("role", message.role.apiValue)
-                                put("content", message.content)
+                                put("content", contentPayload(message))
                             }
                         )
                     }
@@ -87,20 +87,52 @@ class OpenAiCompatibleChatProvider(
         val root = JSONObject(body)
         val choices = root.optJSONArray("choices") ?: return null
         if (choices.length() == 0) return null
-        return choices.getJSONObject(0)
-            .optJSONObject("message")
-            ?.optString("content")
-            ?.trim()
-            ?.takeIf { it.isNotEmpty() }
+        val message = choices.getJSONObject(0).optJSONObject("message") ?: return null
+        val content = message.opt("content") ?: return null
+        val text = when (content) {
+            is String -> content
+            is JSONArray -> buildString {
+                for (index in 0 until content.length()) {
+                    val part = content.optJSONObject(index) ?: continue
+                    if (part.optString("type") == "text") {
+                        append(part.optString("text"))
+                    }
+                }
+            }
+            else -> content.toString()
+        }
+        return text.trim().takeIf { it.isNotEmpty() }
     }
 
     companion object {
         private val JSON_MEDIA = "application/json; charset=utf-8".toMediaType()
 
+        private fun contentPayload(message: ChatMessage): Any {
+            val image = message.jpegBase64
+            if (image.isNullOrBlank()) return message.content
+            return JSONArray().apply {
+                put(
+                    JSONObject()
+                        .put("type", "image_url")
+                        .put(
+                            "image_url",
+                            JSONObject()
+                                .put("url", "data:image/jpeg;base64,$image")
+                                .put("detail", "high")
+                        )
+                )
+                put(
+                    JSONObject()
+                        .put("type", "text")
+                        .put("text", message.content)
+                )
+            }
+        }
+
         fun defaultClient(): OkHttpClient = OkHttpClient.Builder()
             .connectTimeout(20, TimeUnit.SECONDS)
-            .readTimeout(60, TimeUnit.SECONDS)
-            .writeTimeout(20, TimeUnit.SECONDS)
+            .readTimeout(90, TimeUnit.SECONDS)
+            .writeTimeout(90, TimeUnit.SECONDS)
             .build()
 
         fun fromBuildConfig(): ChatCompletionProvider {

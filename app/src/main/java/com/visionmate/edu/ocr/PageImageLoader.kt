@@ -218,4 +218,39 @@ object PageImageLoader {
         }
         return rotated
     }
+
+    fun toVisionJpegBase64(bitmap: Bitmap, maxEdge: Int = 1920, quality: Int = 90): String? {
+        val software = softwareArgbCopy(bitmap)
+        val longest = max(software.width, software.height).coerceAtLeast(1)
+        val scaled = if (longest <= maxEdge) {
+            software
+        } else {
+            val ratio = maxEdge.toFloat() / longest
+            val width = (software.width * ratio).toInt().coerceAtLeast(1)
+            val height = (software.height * ratio).toInt().coerceAtLeast(1)
+            Bitmap.createScaledBitmap(software, width, height, true)
+        }
+        return try {
+            val bytes = ByteArrayOutputStream()
+            if (!scaled.compress(Bitmap.CompressFormat.JPEG, quality, bytes)) {
+                null
+            } else {
+                android.util.Base64.encodeToString(bytes.toByteArray(), android.util.Base64.NO_WRAP)
+            }
+        } finally {
+            if (scaled !== software && scaled !== bitmap) {
+                scaled.recycle()
+            }
+            if (software !== bitmap && software !== scaled) {
+                software.recycle()
+            }
+        }
+    }
+
+    fun softwareArgbCopy(bitmap: Bitmap): Bitmap {
+        if (bitmap.config == Bitmap.Config.ARGB_8888 && !bitmap.isRecycled) {
+            return bitmap
+        }
+        return bitmap.copy(Bitmap.Config.ARGB_8888, false) ?: bitmap
+    }
 }

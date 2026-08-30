@@ -21,6 +21,7 @@ sealed interface VoiceCommand {
     data object SummarizePage : VoiceCommand
     data object ExplainPage : VoiceCommand
     data class TranslatePage(val output: AppLanguage? = null) : VoiceCommand
+    data object ExplainDiagram : VoiceCommand
     data class Heard(val text: String) : VoiceCommand
 }
 
@@ -42,6 +43,17 @@ object VoiceCommandParser {
         }
 
         when {
+            remainder.matches(
+                Regex(
+                    "what('?s| is) this( diagram| chart| figure| map| graph| picture| image)?|" +
+                        "what does this (diagram |chart |figure |picture |image )?show|" +
+                        "explain (this |the |that )?(diagram|chart|figure|map|graph)|" +
+                        "describe (this |the |that )?(diagram|chart|figure|map|graph)|" +
+                        "explain this$|explain that$|" +
+                        "tell me( about)? this (diagram|chart|figure|picture|image)|" +
+                        "diagram"
+                )
+            ) -> return VoiceCommand.ExplainDiagram
             remainder.matches(Regex("stop( listening)?|cancel|never mind")) ->
                 return VoiceCommand.StopListening
             remainder.contains("privacy") ->
@@ -184,7 +196,7 @@ object VoiceCommandParser {
             t.matches(Regex("translate")) -> EducationMode.TRANSLATE
             t.matches(Regex("quiz|test me|ask me questions|give me a quiz")) ->
                 EducationMode.QUIZ
-            t.matches(Regex("camera|diagram|board")) -> EducationMode.CAMERA
+            t.matches(Regex("camera|board")) -> EducationMode.CAMERA
             t.matches(Regex("read")) -> EducationMode.READ
             t.matches(Regex("learn|teach")) -> EducationMode.LEARN
             t.matches(Regex("ask")) -> EducationMode.ASK

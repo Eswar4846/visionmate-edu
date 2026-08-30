@@ -12,6 +12,36 @@ class EducationTutor(
 ) {
     private val history = ArrayDeque<ChatMessage>()
 
+    suspend fun explainDiagram(
+        jpegBase64: String,
+        outputLanguage: AppLanguage,
+        printedLabels: String = ""
+    ): ChatResult {
+        val messages = listOf(
+            ChatMessage(ChatRole.SYSTEM, TutorPrompts.diagramSystem(outputLanguage)),
+            ChatMessage(
+                role = ChatRole.USER,
+                content = TutorPrompts.diagramUser(printedLabels),
+                jpegBase64 = jpegBase64
+            )
+        )
+        return when (val result = provider.complete(messages)) {
+            is ChatResult.Success -> {
+                val spoken = result.text.forSpokenPlayback()
+                history.addLast(
+                    ChatMessage(
+                        ChatRole.USER,
+                        "I showed an educational diagram. Please remember this description."
+                    )
+                )
+                history.addLast(ChatMessage(ChatRole.ASSISTANT, spoken))
+                trimHistory()
+                ChatResult.Success(spoken)
+            }
+            is ChatResult.Failure -> result
+        }
+    }
+
     suspend fun translateSpeech(source: String, outputLanguage: AppLanguage): ChatResult {
         val messages = listOf(
             ChatMessage(ChatRole.SYSTEM, TutorPrompts.spokenTranslationSystem(outputLanguage)),

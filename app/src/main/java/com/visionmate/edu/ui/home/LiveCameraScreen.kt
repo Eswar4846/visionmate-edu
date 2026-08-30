@@ -39,9 +39,10 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.visionmate.edu.R
-import com.visionmate.edu.camera.toRotatedBitmap
+import com.visionmate.edu.ocr.PageImageLoader
 import com.visionmate.edu.ui.theme.VisionMateCyan
 import com.visionmate.edu.ui.theme.VisionMateGold
+import java.io.File
 
 @Composable
 fun LiveCameraScreen(
@@ -52,6 +53,7 @@ fun LiveCameraScreen(
     onFrameCaptured: (android.graphics.Bitmap) -> Unit,
     onCaptureFailed: () -> Unit,
     onReadPage: () -> Unit,
+    onExplainDiagram: () -> Unit,
     onSpeak: () -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier
@@ -71,22 +73,25 @@ fun LiveCameraScreen(
     }
 
     fun captureFrame() {
-        if (isBusy) return
         val executor = ContextCompat.getMainExecutor(context)
+        val file = File(context.cacheDir, "visionmate_capture.jpg")
+        val options = ImageCapture.OutputFileOptions.Builder(file).build()
         controller.takePicture(
+            options,
             executor,
-            object : ImageCapture.OnImageCapturedCallback() {
-                override fun onCaptureSuccess(image: androidx.camera.core.ImageProxy) {
-                    try {
-                        onFrameCaptured(image.toRotatedBitmap())
-                    } catch (_: Exception) {
+            object : ImageCapture.OnImageSavedCallback {
+                override fun onImageSaved(output: ImageCapture.OutputFileResults) {
+                    val bitmap = PageImageLoader.loadFromFile(file)
+                    file.delete()
+                    if (bitmap == null) {
                         onCaptureFailed()
-                    } finally {
-                        image.close()
+                    } else {
+                        onFrameCaptured(bitmap)
                     }
                 }
 
                 override fun onError(exception: ImageCaptureException) {
+                    file.delete()
                     onCaptureFailed()
                 }
             }
@@ -131,13 +136,29 @@ fun LiveCameraScreen(
                 color = VisionMateGold
             )
             FilledTonalButton(
-                onClick = onReadPage,
+                onClick = onExplainDiagram,
                 enabled = !isBusy,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(64.dp),
                 colors = ButtonDefaults.filledTonalButtonColors(
                     containerColor = VisionMateCyan,
+                    contentColor = MaterialTheme.colorScheme.onPrimary
+                )
+            ) {
+                Text(
+                    text = stringResource(R.string.live_camera_diagram_button),
+                    style = MaterialTheme.typography.labelLarge
+                )
+            }
+            FilledTonalButton(
+                onClick = onReadPage,
+                enabled = !isBusy,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(64.dp),
+                colors = ButtonDefaults.filledTonalButtonColors(
+                    containerColor = VisionMateGold,
                     contentColor = MaterialTheme.colorScheme.onPrimary
                 )
             ) {
