@@ -50,6 +50,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.visionmate.edu.R
+import com.visionmate.edu.speech.tts.SpeechRate
 import com.visionmate.edu.ui.theme.VisionMateCyan
 import com.visionmate.edu.ui.theme.VisionMateGold
 
@@ -202,6 +203,56 @@ fun HomeScreen(
             }
 
             Spacer(modifier = Modifier.height(20.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                OutlinedButton(
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        viewModel.onRepeatRequested()
+                    },
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(56.dp),
+                    border = BorderStroke(2.dp, VisionMateGold)
+                ) {
+                    Text(
+                        text = stringResource(R.string.repeat_button),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = VisionMateGold
+                    )
+                }
+                OutlinedButton(
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        if (uiState.speechRate == SpeechRate.SLOW) {
+                            viewModel.onSpeakNormalRequested()
+                        } else {
+                            viewModel.onSpeakSlowRequested()
+                        }
+                    },
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(56.dp),
+                    border = BorderStroke(2.dp, VisionMateGold)
+                ) {
+                    Text(
+                        text = stringResource(
+                            if (uiState.speechRate == SpeechRate.SLOW) {
+                                R.string.speak_normal_button
+                            } else {
+                                R.string.speak_slow_button
+                            }
+                        ),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = VisionMateGold
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
 
             OutlinedButton(
                 onClick = {

@@ -46,7 +46,15 @@
     <string name="mode_selected">%1$s selected. This feature will be connected in a later phase.</string>
     <string name="privacy_title">Privacy</string>
     <string name="privacy_button">Privacy information</string>
-    <string name="privacy_body">VisionMate EDU uses the microphone only when you tap Speak or when you are already listening and choose to continue. It does not record in the background and does not secretly record classrooms. Camera capture is not enabled in this phase. Speech is converted to text on this device using the system speech recognizer and is not stored by VisionMate.</string>
+    <string name="privacy_body">VisionMate EDU uses the microphone only when you tap Speak. It does not record in the background and does not secretly record classrooms. Camera capture is not enabled in this phase. Speech recognition and text-to-speech use on-device system engines. VisionMate does not store your voice.</string>
     <string name="privacy_close">Close privacy information</string>
     <string name="voice_first_hint">Voice is the primary way to use VisionMate. Buttons are optional shortcuts.</string>
+    <string name="repeat_button">Repeat</string>
+    <string name="speak_slow_button">Speak slowly</string>
+    <string name="speak_normal_button">Speak normally</string>
+    <string name="status_nothing_to_repeat">There is nothing to repeat yet.</string>
+    <string name="status_speak_slow">I will speak slowly.</string>
+    <string name="status_speak_normal">I will speak at normal speed.</string>
+    <string name="error_tts_unavailable">Spoken replies are unavailable on this device. Status messages are still shown on screen.</string>
+    <string name="error_tts_failed">I could not speak that. The message is still on screen.</string>
 </resources>

@@ -7,6 +7,9 @@ sealed interface VoiceCommand {
     data object WakeOnly : VoiceCommand
     data object StopListening : VoiceCommand
     data object ShowPrivacy : VoiceCommand
+    data object RepeatLast : VoiceCommand
+    data object SpeakSlow : VoiceCommand
+    data object SpeakNormal : VoiceCommand
     data class SelectMode(val mode: EducationMode) : VoiceCommand
     data class SetInputLanguage(val language: AppLanguage) : VoiceCommand
     data class Heard(val text: String) : VoiceCommand
@@ -28,6 +31,12 @@ object VoiceCommandParser {
                 return VoiceCommand.StopListening
             remainder.contains("privacy") ->
                 return VoiceCommand.ShowPrivacy
+            remainder.matches(Regex("repeat( that| it)?|say that again|say it again")) ->
+                return VoiceCommand.RepeatLast
+            remainder.matches(Regex("speak (slowly|slow)|slower|slow down")) ->
+                return VoiceCommand.SpeakSlow
+            remainder.matches(Regex("speak (normally|normal)|normal speed|speak faster")) ->
+                return VoiceCommand.SpeakNormal
         }
 
         modeFrom(remainder)?.let { return VoiceCommand.SelectMode(it) }
