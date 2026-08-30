@@ -14,6 +14,7 @@ import com.visionmate.edu.ai.provider.OpenAiCompatibleChatProvider
 import com.visionmate.edu.data.NetworkStatus
 import com.visionmate.edu.education.tutor.AdaptKind
 import com.visionmate.edu.education.tutor.EducationTutor
+import com.visionmate.edu.education.tutor.LearnerProfile
 import com.visionmate.edu.education.tutor.MathReplyParser
 import com.visionmate.edu.education.tutor.QuizItem
 import com.visionmate.edu.education.tutor.QuizReplyParser
@@ -873,7 +874,8 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                         askTutor(
                             app.getString(
                                 R.string.tutor_reexplain_in_language,
-                                command.language.englishName
+                                command.language.englishName,
+                                orchestrator.learnerTopic() ?: "the current topic"
                             )
                         )
                     }
@@ -912,11 +914,18 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                         outputLanguage = command.preferredOutput ?: it.outputLanguage
                     )
                 }
-                if (quizAwaitingAnswer()) {
+                if (quizAwaitingAnswer() && !LearnerProfile.isFollowUp(command.text)) {
                     gradeQuizAnswer(command.text)
-                } else if (_uiState.value.selectedMode == EducationMode.QUIZ) {
+                } else if (
+                    nextMode == EducationMode.QUIZ &&
+                    !quizAwaitingAnswer() &&
+                    !LearnerProfile.isFollowUp(command.text)
+                ) {
                     startQuizOnTopic(command.text)
-                } else if (nextMode == EducationMode.MATH) {
+                } else if (
+                    nextMode == EducationMode.MATH &&
+                    !LearnerProfile.isFollowUp(command.text)
+                ) {
                     val spoken = command.text.lowercase()
                     when {
                         spoken.contains("process") || spoken.contains("step") ||
@@ -1053,17 +1062,26 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                 } else if (_uiState.value.selectedMode == EducationMode.TRANSLATE) {
                     requestTranslate(askLanguage = false)
                 } else if (_uiState.value.selectedMode == EducationMode.QUIZ) {
-                    if (quizAwaitingAnswer()) {
+                    if (quizAwaitingAnswer() && !LearnerProfile.isFollowUp(command.text)) {
                         gradeQuizAnswer(command.text)
+                    } else if (LearnerProfile.isFollowUp(command.text)) {
+                        askTutor(command.text)
                     } else {
                         startQuizOnTopic(command.text)
                     }
                 } else if (_uiState.value.selectedMode == EducationMode.MATH) {
                     if (looksLikeMathQuestion(command.text)) {
                         solveSpokenMath(command.text)
+                    } else if (LearnerProfile.isFollowUp(command.text)) {
+                        askTutor(command.text)
                     } else {
                         speakLatestMathAnswer()
                     }
+                } else if (
+                    LearnerProfile.isFollowUp(command.text) &&
+                    orchestrator.learnerTopic() != null
+                ) {
+                    askTutor(command.text)
                 } else if (decision.useTutor) {
                     askTutor(command.text)
                 } else {
@@ -1211,7 +1229,8 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun askTutor(studentUtterance: String) {
-        orchestrator.noteTopic(studentUtterance)
+        val utterance = resolveConversationContext(studentUtterance)
+        orchestrator.noteTopic(utterance)
         val generation = nextAiGeneration()
         tutorJob = viewModelScope.launch {
             val thinking = app.getString(R.string.status_thinking)
@@ -1219,7 +1238,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             speakSystem(thinking)
             try {
                 when (val result = orchestrator.teach(
-                    studentUtterance,
+                    utterance,
                     _uiState.value.outputLanguage
                 )) {
                     is ChatResult.Success -> applyIfCurrent(generation) {
@@ -1238,6 +1257,15 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 throw cancelled
             }
+        }
+    }
+
+    private fun resolveConversationContext(text: String): String {
+        val topic = orchestrator.learnerTopic() ?: return text
+        return if (LearnerProfile.isFollowUp(text)) {
+            "$text Please keep this about: $topic"
+        } else {
+            text
         }
     }
 

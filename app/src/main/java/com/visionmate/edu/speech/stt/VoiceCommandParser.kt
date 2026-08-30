@@ -165,6 +165,12 @@ object VoiceCommandParser {
             ) -> return VoiceCommand.AdaptTeaching(AdaptKind.CONFUSED)
             remainder.matches(Regex("test me again|quiz me again")) ->
                 return VoiceCommand.TestMeAgain
+            remainder.matches(
+                Regex(
+                    "(now )?(please )?(ask me( \\w+)? questions|quiz me|test me)( about (it|this|that))?|" +
+                        "now (ask|quiz|test) me"
+                )
+            ) -> return VoiceCommand.StartQuiz(null, countFrom(remainder), fromPage = false)
         }
 
         Regex("^(please )?solve (.+)$").find(remainder)?.let { match ->
@@ -188,7 +194,7 @@ object VoiceCommandParser {
                 return VoiceCommand.StartQuiz(topic, countFrom(remainder), fromPage = false)
             }
         }
-        Regex("^ask me (.+) questions$").find(remainder)?.let {
+        Regex("^(now )?(please )?ask me (.+) questions$").find(remainder)?.let {
             return VoiceCommand.StartQuiz(null, countFrom(remainder), fromPage = false)
         }
 
@@ -304,10 +310,18 @@ object VoiceCommandParser {
             "i dont understand",
             "make it easier",
             "give me an example",
-            "give me another example"
+            "give me another example",
+            "tell me more",
+            "continue",
+            "go on",
+            "what about it",
+            "what about that",
+            "what else"
         )
         return starters.any { text.startsWith(it) } ||
-            text.startsWith("learn ")
+            text.startsWith("learn ") ||
+            text == "why" ||
+            text == "more"
     }
 
     private fun modeFrom(text: String): EducationMode? {
@@ -317,7 +331,7 @@ object VoiceCommandParser {
                 EducationMode.LIVE_TRANSLATE
             t.matches(Regex("translate")) -> EducationMode.TRANSLATE
             t.matches(Regex("math|maths|mathematics")) -> EducationMode.MATH
-            t.matches(Regex("quiz|test me|ask me questions|give me a quiz|start quiz")) ->
+            t.matches(Regex("quiz|give me a quiz|start quiz")) ->
                 EducationMode.QUIZ
             t.matches(Regex("camera|board")) -> EducationMode.CAMERA
             t.matches(Regex("read")) -> EducationMode.READ

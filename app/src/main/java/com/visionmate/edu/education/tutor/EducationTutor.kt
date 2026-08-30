@@ -51,6 +51,7 @@ class EducationTutor(
             )
         )
         history.clear()
+        learner.noteTopic(printedLabels.ifBlank { "the diagram I just showed" })
         return when (val result = provider.complete(messages)) {
             is ChatResult.Success -> {
                 val spoken = result.text.forSpokenPlayback()
@@ -74,6 +75,7 @@ class EducationTutor(
         printedLabels: String = ""
     ): ChatResult {
         history.clear()
+        learner.noteTopic(printedLabels.ifBlank { "the math problem I just showed" })
         val messages = listOf(
             ChatMessage(ChatRole.SYSTEM, TutorPrompts.mathPhotoSystem(outputLanguage)),
             ChatMessage(
@@ -87,6 +89,7 @@ class EducationTutor(
 
     suspend fun solveMathSpeech(problem: String, outputLanguage: AppLanguage): ChatResult {
         history.clear()
+        learner.noteTopic(problem)
         val messages = listOf(
             ChatMessage(ChatRole.SYSTEM, TutorPrompts.mathSpokenSystem(outputLanguage)),
             ChatMessage(ChatRole.USER, TutorPrompts.mathSpokenUser(problem))
@@ -138,7 +141,6 @@ class EducationTutor(
         questionCount: Int,
         fromPage: Boolean
     ): ChatResult {
-        history.clear()
         val messages = listOf(
             ChatMessage(ChatRole.SYSTEM, TutorPrompts.quizGenerateSystem(outputLanguage)),
             ChatMessage(
@@ -213,7 +215,7 @@ class EducationTutor(
     }
 
     companion object {
-        private const val MAX_TURNS = 8
+        private const val MAX_TURNS = 10
     }
 }
 

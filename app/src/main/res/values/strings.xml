@@ -16,7 +16,7 @@
     <string name="status_heard_partial">Hearing: %1$s</string>
     <string name="status_wake_acknowledged">Yes. What would you like to do?</string>
     <string name="status_voice_mode_selected">%1$s selected. This feature will be connected in a later phase.</string>
-    <string name="status_learn_ready">Learn mode. Tell me a topic. Then you can say make it easier, make it harder, give me another example, or test me again.</string>
+    <string name="status_learn_ready">Learn mode. Tell me a topic. Then say explain it, give me an example, explain it in Telugu, or now ask me five questions. I will remember the topic.</string>
     <string name="status_ask_ready">Ask mode. Ask a question about your lesson. You can also say make it easier or give me another example.</string>
     <string name="status_personalize_no_topic">Tell me a topic first. For example, say teach me photosynthesis, then say test me again.</string>
     <string name="make_easier_button">Make easier</string>
@@ -112,7 +112,7 @@
     <string name="status_output_language_set">I will reply in %1$s.</string>
     <string name="status_both_languages_set">I will listen and reply in %1$s.</string>
     <string name="languages_summary">Listen in %1$s. Reply in %2$s.</string>
-    <string name="tutor_reexplain_in_language">Please explain the current topic again entirely in %1$s. Use that language native script and spoken sentences only.</string>
+    <string name="tutor_reexplain_in_language">Please explain %2$s again entirely in %1$s. Use that language native script and spoken sentences only. Keep the same topic.</string>
     <string name="status_privacy_opened">Privacy information opened.</string>
     <string name="language_english">English</string>
     <string name="language_telugu">Telugu</string>

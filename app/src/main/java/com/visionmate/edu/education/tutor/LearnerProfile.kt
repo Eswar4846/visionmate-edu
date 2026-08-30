@@ -33,10 +33,16 @@ class LearnerProfile {
     fun snapshot(): LearnerSnapshot = LearnerSnapshot(topic, difficulty, consecutiveMisses)
 
     fun noteTopic(raw: String) {
+        if (isFollowUp(raw) || isAdaptPhrase(raw)) return
         val cleaned = topicFromUtterance(raw)
-        if (cleaned.isNotBlank() && !isAdaptPhrase(cleaned)) {
-            topic = cleaned.take(120)
+        if (cleaned.isBlank() || isFollowUp(cleaned) ||
+            cleaned.equals("it", true) ||
+            cleaned.equals("this", true) ||
+            cleaned.equals("that", true)
+        ) {
+            return
         }
+        topic = cleaned.take(120)
     }
 
     fun setDifficulty(value: TeachingDifficulty) {
@@ -80,6 +86,23 @@ class LearnerProfile {
                 }
             }
             return text.trim(' ', '.', '?', '!')
+        }
+
+        fun isFollowUp(text: String): Boolean {
+            val t = text.trim().lowercase().trim('.', '?', '!')
+            if (isAdaptPhrase(t)) return true
+            return t.matches(
+                Regex(
+                    "it|this|that|them|" +
+                        "explain it|explain this|explain that|" +
+                        "tell me more|more|continue|go on|" +
+                        "why|why is that|why is it|" +
+                        "what about (it|this|that)|" +
+                        "and then|what else|" +
+                        "now ask me( .+)? questions|" +
+                        "ask me questions"
+                )
+            ) || t.startsWith("tell me more") || t.startsWith("continue")
         }
 
         fun isAdaptPhrase(text: String): Boolean {
