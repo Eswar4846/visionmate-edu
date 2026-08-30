@@ -403,6 +403,47 @@ fun HomeScreen(
 
             Spacer(modifier = Modifier.height(12.dp))
 
+            if (uiState.selectedMode == EducationMode.QUIZ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            viewModel.onQuizNext()
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(56.dp),
+                        border = BorderStroke(2.dp, VisionMateGold)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.quiz_next_button),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = VisionMateGold
+                        )
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            viewModel.onQuizStop()
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(56.dp),
+                        border = BorderStroke(2.dp, VisionMateGold)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.quiz_stop_button),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = VisionMateGold
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(12.dp))
+            }
+
             OutlinedButton(
                 onClick = {
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)

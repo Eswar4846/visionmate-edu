@@ -107,6 +107,57 @@ class EducationTutor(
         }
     }
 
+    suspend fun generateQuiz(
+        source: String,
+        outputLanguage: AppLanguage,
+        questionCount: Int,
+        fromPage: Boolean
+    ): ChatResult {
+        history.clear()
+        val messages = listOf(
+            ChatMessage(ChatRole.SYSTEM, TutorPrompts.quizGenerateSystem(outputLanguage)),
+            ChatMessage(
+                ChatRole.USER,
+                TutorPrompts.quizGenerateUser(source, questionCount, fromPage)
+            )
+        )
+        return when (val result = provider.complete(messages)) {
+            is ChatResult.Success -> ChatResult.Success(result.text)
+            is ChatResult.Failure -> result
+        }
+    }
+
+    suspend fun gradeQuizAnswer(
+        prompt: String,
+        expected: String,
+        answer: String,
+        outputLanguage: AppLanguage,
+        questionNumber: Int,
+        total: Int,
+        correctSoFar: Int,
+        isLast: Boolean
+    ): ChatResult {
+        val messages = listOf(
+            ChatMessage(ChatRole.SYSTEM, TutorPrompts.quizGradeSystem(outputLanguage)),
+            ChatMessage(
+                ChatRole.USER,
+                TutorPrompts.quizGradeUser(
+                    prompt,
+                    expected,
+                    answer,
+                    questionNumber,
+                    total,
+                    correctSoFar,
+                    isLast
+                )
+            )
+        )
+        return when (val result = provider.complete(messages)) {
+            is ChatResult.Success -> ChatResult.Success(result.text.forSpokenPlayback())
+            is ChatResult.Failure -> result
+        }
+    }
+
     suspend fun respond(studentUtterance: String, outputLanguage: AppLanguage): ChatResult {
         val userMessage = ChatMessage(ChatRole.USER, studentUtterance.trim())
         val messages = buildList {

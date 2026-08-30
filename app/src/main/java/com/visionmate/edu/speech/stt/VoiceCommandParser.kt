@@ -26,6 +26,9 @@ sealed interface VoiceCommand {
     data object ExplainDiagram : VoiceCommand
     data object SolveMath : VoiceCommand
     data class SolveSpoken(val problem: String) : VoiceCommand
+    data class StartQuiz(val topic: String?, val questionCount: Int, val fromPage: Boolean) : VoiceCommand
+    data object NextQuizQuestion : VoiceCommand
+    data object StopQuiz : VoiceCommand
     data class Heard(val text: String) : VoiceCommand
 }
 
@@ -106,6 +109,17 @@ object VoiceCommandParser {
             remainder.matches(
                 Regex("read this( page)?|what('?s| is) written( on the board)?|what is on the board")
             ) -> return VoiceCommand.ReadPage
+            remainder.matches(
+                Regex(
+                    "(create |give me |start |make )?(a )?quiz from (this |the )?(chapter|page|lesson|book)|" +
+                        "ask me (.+ )?questions from (this |the )?(chapter|page|lesson|book)|" +
+                        "quiz (this |the )?(chapter|page|lesson)"
+                )
+            ) -> return VoiceCommand.StartQuiz(null, countFrom(remainder), fromPage = true)
+            remainder.matches(Regex("next question|skip( this| it)?( question)?")) ->
+                return VoiceCommand.NextQuizQuestion
+            remainder.matches(Regex("stop( the)? quiz|end( the)? quiz|finish( the)? quiz")) ->
+                return VoiceCommand.StopQuiz
         }
 
         Regex("^(please )?solve (.+)$").find(remainder)?.let { match ->
@@ -113,6 +127,24 @@ object VoiceCommandParser {
             if (problem.isNotEmpty() && problem !in setOf("this", "that", "it")) {
                 return VoiceCommand.SolveSpoken(trimmed)
             }
+        }
+
+        Regex(
+            "^(quiz me|test me|give me a quiz|create a quiz|make a quiz|ask me questions) (on|about) (.+)$"
+        ).find(remainder)?.let { match ->
+            val topic = match.groupValues[3].trim()
+            if (topic.isNotEmpty()) {
+                return VoiceCommand.StartQuiz(topic, countFrom(remainder), fromPage = false)
+            }
+        }
+        Regex("^ask me (.+) questions( on| about) (.+)$").find(remainder)?.let { match ->
+            val topic = match.groupValues[3].trim()
+            if (topic.isNotEmpty()) {
+                return VoiceCommand.StartQuiz(topic, countFrom(remainder), fromPage = false)
+            }
+        }
+        Regex("^ask me (.+) questions$").find(remainder)?.let {
+            return VoiceCommand.StartQuiz(null, countFrom(remainder), fromPage = false)
         }
 
         modeFrom(remainder)?.let { return VoiceCommand.SelectMode(it) }
@@ -187,6 +219,19 @@ object VoiceCommandParser {
         return null
     }
 
+    private fun countFrom(text: String): Int {
+        val digit = Regex("\\b([1-9]|10)\\b").find(text)?.groupValues?.get(1)?.toIntOrNull()
+        if (digit != null) return digit.coerceIn(1, 8)
+        val words = mapOf(
+            "one" to 1, "two" to 2, "three" to 3, "four" to 4, "five" to 5,
+            "six" to 6, "seven" to 7, "eight" to 8, "nine" to 9, "ten" to 8
+        )
+        for ((word, n) in words) {
+            if (Regex("\\b$word\\b").containsMatchIn(text)) return n.coerceIn(1, 8)
+        }
+        return 5
+    }
+
     private fun languageFromName(raw: String): AppLanguage? {
         val name = raw.trim().trim('.', '!', '?')
         return when (name) {
@@ -227,7 +272,7 @@ object VoiceCommandParser {
                 EducationMode.LIVE_TRANSLATE
             t.matches(Regex("translate")) -> EducationMode.TRANSLATE
             t.matches(Regex("math|maths|mathematics")) -> EducationMode.MATH
-            t.matches(Regex("quiz|test me|ask me questions|give me a quiz")) ->
+            t.matches(Regex("quiz|test me|ask me questions|give me a quiz|start quiz")) ->
                 EducationMode.QUIZ
             t.matches(Regex("camera|board")) -> EducationMode.CAMERA
             t.matches(Regex("read")) -> EducationMode.READ

@@ -104,4 +104,59 @@ Never ask the student to look at the screen.
 
     fun mathSpokenUser(problem: String): String =
         "Solve only this new spoken math problem. Ignore any earlier problem. Fill PROBLEM, ANSWER, and STEPS: ${problem.take(1500)}"
+
+    fun quizGenerateSystem(outputLanguage: AppLanguage): String = """
+You are VisionMate EDU making a short spoken quiz for students, including blind and visually impaired learners.
+Reply in labeled English field names, but write PROMPT and EXPECTED values entirely in ${outputLanguage.promptName}, using that language's native script.
+Do not use markdown, bullets, tables, or code fences.
+Create school-level questions the student can answer by speaking. Mix short-answer, true or false, and multiple-choice. For multiple-choice, include the choices inside PROMPT as spoken sentences, not letters on a screen.
+Never ask the student to look at the screen.
+Use exactly this form for each question:
+QUESTION 1:
+PROMPT: Question 1. ...
+EXPECTED: the correct answer in a few words
+Then QUESTION 2 and so on.
+Do not put the answer inside PROMPT.
+If the source is too unclear to quiz, write one QUESTION whose PROMPT says in ${outputLanguage.promptName} that you cannot make a quiz from that clearly.
+""".trimIndent()
+
+    fun quizGenerateUser(source: String, questionCount: Int, fromPage: Boolean): String {
+        val n = questionCount.coerceIn(1, 8)
+        return if (fromPage) {
+            "Create $n quiz questions from this SOURCE CONTENT copied with OCR. It may contain mistakes. Do not invent facts that are not in the source. Source content: ${source.take(3500)}"
+        } else {
+            "Create $n quiz questions about this topic: ${source.take(1500)}"
+        }
+    }
+
+    fun quizGradeSystem(outputLanguage: AppLanguage): String = """
+You are VisionMate EDU grading a spoken quiz answer for a student, including blind and visually impaired learners.
+Reply entirely in ${outputLanguage.promptName} for FEEDBACK. Use that language's native script.
+Do not use markdown, bullets, or code fences.
+Use exactly this form:
+VERDICT: correct
+or
+VERDICT: incorrect
+FEEDBACK: spoken sentences. If correct, say Correct, then a brief reason. If incorrect, say Not quite, then the correct answer, then a brief explanation.
+Treat close spoken wording as correct. True and yes can match a true statement. Do not be picky about small wording.
+If this is the last question, also say the final score in FEEDBACK.
+Never ask the student to look at the screen.
+""".trimIndent()
+
+    fun quizGradeUser(
+        prompt: String,
+        expected: String,
+        answer: String,
+        questionNumber: Int,
+        total: Int,
+        correctSoFar: Int,
+        isLast: Boolean
+    ): String = """
+Question $questionNumber of $total.
+QUESTION ASKED: $prompt
+EXPECTED ANSWER: $expected
+STUDENT SAID: $answer
+Correct answers so far, not counting this one: $correctSoFar
+This is ${if (isLast) "the last question. Include the final score out of $total." else "not the last question. You may mention the running score."}
+""".trimIndent()
 }

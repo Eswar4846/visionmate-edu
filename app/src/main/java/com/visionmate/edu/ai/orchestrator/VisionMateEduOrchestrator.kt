@@ -31,7 +31,7 @@ class VisionMateEduOrchestrator(
         }
         if (request.command is VoiceCommand.Heard) {
             if (mode == EducationMode.ASK || mode == EducationMode.LEARN ||
-                mode == EducationMode.MATH
+                mode == EducationMode.MATH || mode == EducationMode.QUIZ
             ) {
                 return OrchestratorDecision(useTutor = true)
             }
@@ -104,6 +104,49 @@ class VisionMateEduOrchestrator(
             return ChatResult.Failure(FailureReason.OFFLINE)
         }
         return tutor.translateSpeech(source, outputLanguage)
+    }
+
+    suspend fun generateQuiz(
+        source: String,
+        outputLanguage: AppLanguage,
+        questionCount: Int,
+        fromPage: Boolean
+    ): ChatResult {
+        if (!aiConfigured) {
+            return ChatResult.Failure(FailureReason.NOT_CONFIGURED)
+        }
+        if (!networkStatus.isOnline()) {
+            return ChatResult.Failure(FailureReason.OFFLINE)
+        }
+        return tutor.generateQuiz(source, outputLanguage, questionCount, fromPage)
+    }
+
+    suspend fun gradeQuizAnswer(
+        prompt: String,
+        expected: String,
+        answer: String,
+        outputLanguage: AppLanguage,
+        questionNumber: Int,
+        total: Int,
+        correctSoFar: Int,
+        isLast: Boolean
+    ): ChatResult {
+        if (!aiConfigured) {
+            return ChatResult.Failure(FailureReason.NOT_CONFIGURED)
+        }
+        if (!networkStatus.isOnline()) {
+            return ChatResult.Failure(FailureReason.OFFLINE)
+        }
+        return tutor.gradeQuizAnswer(
+            prompt,
+            expected,
+            answer,
+            outputLanguage,
+            questionNumber,
+            total,
+            correctSoFar,
+            isLast
+        )
     }
 
     suspend fun teach(studentUtterance: String, outputLanguage: AppLanguage): ChatResult {

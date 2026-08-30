@@ -14,6 +14,8 @@ import com.visionmate.edu.ai.provider.OpenAiCompatibleChatProvider
 import com.visionmate.edu.data.NetworkStatus
 import com.visionmate.edu.education.tutor.EducationTutor
 import com.visionmate.edu.education.tutor.MathReplyParser
+import com.visionmate.edu.education.tutor.QuizItem
+import com.visionmate.edu.education.tutor.QuizReplyParser
 import com.visionmate.edu.ocr.DeviceImage
 import com.visionmate.edu.ocr.MediaStoreImages
 import com.visionmate.edu.ocr.MlKitOcrClient
@@ -56,7 +58,15 @@ data class HomeUiState(
     val showTranslateLanguagePicker: Boolean = false,
     val showDeviceGallery: Boolean = false,
     val galleryLoading: Boolean = false,
-    val galleryImages: List<DeviceImage> = emptyList()
+    val galleryImages: List<DeviceImage> = emptyList(),
+    val quizActive: Boolean = false
+)
+
+private data class QuizSession(
+    val questions: List<QuizItem>,
+    var index: Int = 0,
+    var correct: Int = 0,
+    var awaitingAnswer: Boolean = false
 )
 
 private enum class PageImagePurpose {
@@ -64,9 +74,10 @@ private enum class PageImagePurpose {
     SUMMARIZE,
     EXPLAIN,
     TRANSLATE,
-        DIAGRAM,
-        MATH
-    }
+    DIAGRAM,
+    MATH,
+    QUIZ
+}
 
 class HomeViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -112,6 +123,8 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     private var lastMathSteps: String? = null
     private var pendingSpeakMathAnswer = false
     private var pendingSpeakMathSteps = false
+    private var quizSession: QuizSession? = null
+    private var quizQuestionCount = 5
 
     private val _uiState = MutableStateFlow(
         HomeUiState(statusMessage = app.getString(R.string.status_ready))
@@ -131,7 +144,8 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         val keepMath = _uiState.value.selectedMode == EducationMode.MATH ||
             tutorJob?.isActive == true ||
             lastMathAnswer != null
-        if (!keepMath) {
+        val keepQuiz = _uiState.value.selectedMode == EducationMode.QUIZ || quizSession != null
+        if (!keepMath && !keepQuiz) {
             tutorJob?.cancel()
             ocrJob?.cancel()
         }
@@ -142,12 +156,12 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             speakSystem(message)
             return
         }
-        val listeningMessage = if (keepMath && lastMathAnswer == null && tutorJob?.isActive == true) {
-            app.getString(R.string.status_math_listening_keep)
-        } else if (keepMath && lastMathAnswer != null) {
-            app.getString(R.string.status_math_listening_keep)
-        } else {
-            app.getString(R.string.status_listening)
+        val listeningMessage = when {
+            keepQuiz && quizSession?.awaitingAnswer == true ->
+                app.getString(R.string.status_quiz_listening_keep)
+            keepMath && (lastMathAnswer != null || tutorJob?.isActive == true) ->
+                app.getString(R.string.status_math_listening_keep)
+            else -> app.getString(R.string.status_listening)
         }
         _uiState.update {
             it.copy(
@@ -173,6 +187,9 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun onModeSelected(mode: EducationMode) {
+        if (mode != EducationMode.QUIZ) {
+            clearQuizSession()
+        }
         if (mode == EducationMode.CAMERA) {
             requestLiveCamera()
             return
@@ -189,6 +206,17 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             closeLiveCamera()
             val message = promptForMode(mode)
             _uiState.update { it.copy(selectedMode = mode, statusMessage = message) }
+            speakSystem(message)
+            return
+        }
+        if (mode == EducationMode.QUIZ) {
+            closeLiveCamera()
+            quizSession = null
+            quizQuestionCount = 5
+            val message = promptForMode(mode)
+            _uiState.update {
+                it.copy(selectedMode = mode, quizActive = false, statusMessage = message)
+            }
             speakSystem(message)
             return
         }
@@ -255,12 +283,14 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             )
             PageImagePurpose.DIAGRAM -> app.getString(R.string.status_diagram_camera)
             PageImagePurpose.MATH -> app.getString(R.string.status_math_camera)
+            PageImagePurpose.QUIZ -> app.getString(R.string.status_quiz_camera)
             else -> app.getString(R.string.status_live_camera)
         }
         val mode = when (purpose) {
             PageImagePurpose.TRANSLATE -> EducationMode.TRANSLATE
             PageImagePurpose.DIAGRAM -> EducationMode.CAMERA
             PageImagePurpose.MATH -> EducationMode.MATH
+            PageImagePurpose.QUIZ -> EducationMode.QUIZ
             else -> EducationMode.CAMERA
         }
         _uiState.update {
@@ -280,6 +310,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         val nextMode = when (pendingPagePurpose) {
             PageImagePurpose.TRANSLATE -> EducationMode.TRANSLATE
             PageImagePurpose.MATH -> EducationMode.MATH
+            PageImagePurpose.QUIZ -> EducationMode.QUIZ
             else -> EducationMode.CAMERA
         }
         _uiState.update {
@@ -304,7 +335,15 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun requestReadCapture() {
-        requestLiveCapture(PageImagePurpose.READ)
+        val purpose = if (
+            pendingPagePurpose == PageImagePurpose.QUIZ ||
+            _uiState.value.selectedMode == EducationMode.QUIZ
+        ) {
+            PageImagePurpose.QUIZ
+        } else {
+            PageImagePurpose.READ
+        }
+        requestLiveCapture(purpose)
     }
 
     private fun requestLiveCapture(purpose: PageImagePurpose? = null) {
@@ -321,6 +360,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             PageImagePurpose.TRANSLATE -> EducationMode.TRANSLATE
             PageImagePurpose.DIAGRAM -> EducationMode.CAMERA
             PageImagePurpose.MATH -> EducationMode.MATH
+            PageImagePurpose.QUIZ -> EducationMode.QUIZ
             else -> EducationMode.READ
         }
         _uiState.update {
@@ -350,6 +390,14 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         requestLiveCameraFor(PageImagePurpose.MATH)
+    }
+
+    fun onQuizNext() {
+        skipQuizQuestion()
+    }
+
+    fun onQuizStop() {
+        stopQuiz()
     }
 
     fun swapLanguages(resumeListening: Boolean? = null) {
@@ -497,14 +545,17 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         if (_uiState.value.selectedMode == EducationMode.MATH) {
             pendingPagePurpose = PageImagePurpose.MATH
             capturePurpose = PageImagePurpose.MATH
+        } else if (_uiState.value.selectedMode == EducationMode.QUIZ) {
+            pendingPagePurpose = PageImagePurpose.QUIZ
+            capturePurpose = PageImagePurpose.QUIZ
         }
     }
 
     fun onChoosePagePhoto() {
-        val purpose = if (_uiState.value.selectedMode == EducationMode.MATH) {
-            PageImagePurpose.MATH
-        } else {
-            PageImagePurpose.READ
+        val purpose = when (_uiState.value.selectedMode) {
+            EducationMode.MATH -> PageImagePurpose.MATH
+            EducationMode.QUIZ -> PageImagePurpose.QUIZ
+            else -> PageImagePurpose.READ
         }
         requestPageImage(purpose)
     }
@@ -680,11 +731,19 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             }
             VoiceCommand.AskLatestAnswer -> {
                 _uiState.update { it.copy(isListening = false, lastHeard = text) }
-                speakLatestMathAnswer()
+                if (quizAwaitingAnswer()) {
+                    speakCurrentQuizQuestion()
+                } else {
+                    speakLatestMathAnswer()
+                }
             }
             VoiceCommand.ExplainMathSteps -> {
                 _uiState.update { it.copy(isListening = false, lastHeard = text) }
-                speakMathSteps()
+                if (quizAwaitingAnswer()) {
+                    speakCurrentQuizQuestion()
+                } else {
+                    speakMathSteps()
+                }
             }
             VoiceCommand.SpeakSlow -> {
                 _uiState.update { it.copy(isListening = false, lastHeard = text) }
@@ -769,11 +828,15 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                     it.copy(
                         isListening = false,
                         lastHeard = command.text,
-                        selectedMode = nextMode,
+                        selectedMode = if (quizAwaitingAnswer()) EducationMode.QUIZ else nextMode,
                         outputLanguage = command.preferredOutput ?: it.outputLanguage
                     )
                 }
-                if (nextMode == EducationMode.MATH) {
+                if (quizAwaitingAnswer()) {
+                    gradeQuizAnswer(command.text)
+                } else if (_uiState.value.selectedMode == EducationMode.QUIZ) {
+                    startQuizOnTopic(command.text)
+                } else if (nextMode == EducationMode.MATH) {
                     val spoken = command.text.lowercase()
                     when {
                         spoken.contains("process") || spoken.contains("step") ||
@@ -829,6 +892,29 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 solveSpokenMath(command.problem)
             }
+            is VoiceCommand.StartQuiz -> {
+                _uiState.update {
+                    it.copy(isListening = false, lastHeard = text, selectedMode = EducationMode.QUIZ)
+                }
+                quizQuestionCount = command.questionCount
+                if (command.fromPage) {
+                    requestQuizFromPage()
+                } else if (command.topic.isNullOrBlank()) {
+                    val message = promptForMode(EducationMode.QUIZ)
+                    _uiState.update { it.copy(statusMessage = message, quizActive = false) }
+                    speakSystem(message)
+                } else {
+                    startQuizOnTopic(command.topic)
+                }
+            }
+            VoiceCommand.NextQuizQuestion -> {
+                _uiState.update { it.copy(isListening = false, lastHeard = text) }
+                skipQuizQuestion()
+            }
+            VoiceCommand.StopQuiz -> {
+                _uiState.update { it.copy(isListening = false, lastHeard = text) }
+                stopQuiz()
+            }
             is VoiceCommand.TranslatePage -> {
                 _uiState.update {
                     it.copy(isListening = false, lastHeard = text, selectedMode = EducationMode.TRANSLATE)
@@ -857,6 +943,11 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                     ) {
                         requestLiveCapture()
                     } else if (
+                        _uiState.value.selectedMode == EducationMode.QUIZ ||
+                        pendingPagePurpose == PageImagePurpose.QUIZ
+                    ) {
+                        requestLiveCapture(PageImagePurpose.QUIZ)
+                    } else if (
                         _uiState.value.selectedMode == EducationMode.MATH ||
                         pendingPagePurpose == PageImagePurpose.MATH
                     ) {
@@ -868,6 +959,12 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                     requestPageImage(PageImagePurpose.READ)
                 } else if (_uiState.value.selectedMode == EducationMode.TRANSLATE) {
                     requestTranslate(askLanguage = false)
+                } else if (_uiState.value.selectedMode == EducationMode.QUIZ) {
+                    if (quizAwaitingAnswer()) {
+                        gradeQuizAnswer(command.text)
+                    } else {
+                        startQuizOnTopic(command.text)
+                    }
                 } else if (_uiState.value.selectedMode == EducationMode.MATH) {
                     if (looksLikeMathQuestion(command.text)) {
                         solveSpokenMath(command.text)
@@ -899,6 +996,9 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         VoiceCommand.ExplainDiagram,
         VoiceCommand.SolveMath,
         is VoiceCommand.SolveSpoken,
+        is VoiceCommand.StartQuiz,
+        VoiceCommand.NextQuizQuestion,
+        VoiceCommand.StopQuiz,
         VoiceCommand.ReadPage,
         VoiceCommand.ExplainPage,
         VoiceCommand.SummarizePage,
@@ -1077,12 +1177,242 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         return clues.any { t.contains(it) } || t.contains("=")
     }
 
+    private fun quizAwaitingAnswer(): Boolean = quizSession?.awaitingAnswer == true
+
+    private fun clearQuizSession() {
+        quizSession = null
+        _uiState.update { it.copy(quizActive = false) }
+    }
+
+    private fun requestQuizFromPage() {
+        _uiState.update { it.copy(selectedMode = EducationMode.QUIZ) }
+        if (_uiState.value.showLiveCamera) {
+            requestLiveCapture(PageImagePurpose.QUIZ)
+            return
+        }
+        val page = pageText
+        if (page != null && page.isReadable) {
+            generateQuizFromPage(page.fullText)
+            return
+        }
+        requestLiveCameraFor(PageImagePurpose.QUIZ)
+    }
+
+    private fun startQuizOnTopic(topic: String) {
+        val cleaned = topic.trim()
+        if (cleaned.isEmpty()) {
+            val message = promptForMode(EducationMode.QUIZ)
+            _uiState.update { it.copy(selectedMode = EducationMode.QUIZ, statusMessage = message) }
+            speakSystem(message)
+            return
+        }
+        generateQuiz(cleaned, fromPage = false)
+    }
+
+    private fun generateQuizFromPage(source: String) {
+        generateQuiz(source, fromPage = true)
+    }
+
+    private fun generateQuiz(source: String, fromPage: Boolean) {
+        val generation = nextAiGeneration()
+        tutorJob = viewModelScope.launch {
+            val thinking = app.getString(R.string.status_quiz_preparing)
+            _uiState.update {
+                it.copy(
+                    isBusy = true,
+                    isListening = false,
+                    selectedMode = EducationMode.QUIZ,
+                    quizActive = false,
+                    statusMessage = thinking
+                )
+            }
+            speakSystem(thinking)
+            try {
+                when (
+                    val result = orchestrator.generateQuiz(
+                        source,
+                        _uiState.value.outputLanguage,
+                        quizQuestionCount,
+                        fromPage
+                    )
+                ) {
+                    is ChatResult.Success -> applyIfCurrent(generation) {
+                        val questions = QuizReplyParser.parseQuestions(result.text)
+                        if (questions.isEmpty()) {
+                            val message = app.getString(R.string.status_quiz_empty)
+                            _uiState.update { it.copy(isBusy = false, statusMessage = message) }
+                            speakSystem(message)
+                        } else {
+                            quizSession = QuizSession(questions)
+                            _uiState.update { it.copy(isBusy = false) }
+                            speakCurrentQuizQuestion()
+                        }
+                    }
+                    is ChatResult.Failure -> applyIfCurrent(generation) {
+                        val message = messageForAiFailure(result.reason)
+                        _uiState.update { it.copy(isBusy = false, statusMessage = message) }
+                        speakSystem(message)
+                    }
+                }
+            } catch (cancelled: CancellationException) {
+                applyIfCurrent(generation) {
+                    _uiState.update { it.copy(isBusy = false) }
+                }
+                throw cancelled
+            }
+        }
+    }
+
+    private fun speakCurrentQuizQuestion() {
+        val session = quizSession
+        if (session == null) {
+            val message = app.getString(R.string.status_quiz_no_active)
+            _uiState.update { it.copy(quizActive = false, statusMessage = message) }
+            speakSystem(message)
+            return
+        }
+        if (session.index >= session.questions.size) {
+            finishQuiz(alreadySpoken = false)
+            return
+        }
+        session.awaitingAnswer = true
+        val prompt = session.questions[session.index].prompt
+        _uiState.update {
+            it.copy(
+                isBusy = false,
+                selectedMode = EducationMode.QUIZ,
+                quizActive = true,
+                statusMessage = prompt
+            )
+        }
+        speakQuiz(prompt) { startListening() }
+    }
+
+    private fun gradeQuizAnswer(answer: String) {
+        val session = quizSession
+        val item = session?.questions?.getOrNull(session.index)
+        if (session == null || item == null || !session.awaitingAnswer) {
+            if (_uiState.value.selectedMode == EducationMode.QUIZ) {
+                startQuizOnTopic(answer)
+            }
+            return
+        }
+        session.awaitingAnswer = false
+        val isLast = session.index == session.questions.lastIndex
+        val questionNumber = session.index + 1
+        val total = session.questions.size
+        val correctSoFar = session.correct
+        val generation = nextAiGeneration()
+        tutorJob = viewModelScope.launch {
+            val thinking = app.getString(R.string.status_quiz_checking)
+            _uiState.update { it.copy(isBusy = true, isListening = false, statusMessage = thinking) }
+            speakSystem(thinking)
+            try {
+                when (
+                    val result = orchestrator.gradeQuizAnswer(
+                        item.prompt,
+                        item.expected,
+                        answer,
+                        _uiState.value.outputLanguage,
+                        questionNumber,
+                        total,
+                        correctSoFar,
+                        isLast
+                    )
+                ) {
+                    is ChatResult.Success -> applyIfCurrent(generation) {
+                        val grade = QuizReplyParser.parseGrade(result.text, result.text)
+                        if (grade.correct) {
+                            session.correct += 1
+                        }
+                        session.index += 1
+                        _uiState.update {
+                            it.copy(isBusy = false, statusMessage = grade.feedback)
+                        }
+                        speakQuiz(grade.feedback) {
+                            if (session.index >= session.questions.size) {
+                                finishQuiz(alreadySpoken = true)
+                            } else {
+                                speakCurrentQuizQuestion()
+                            }
+                        }
+                    }
+                    is ChatResult.Failure -> applyIfCurrent(generation) {
+                        session.awaitingAnswer = true
+                        val message = messageForAiFailure(result.reason)
+                        _uiState.update { it.copy(isBusy = false, statusMessage = message) }
+                        speakSystem(message)
+                    }
+                }
+            } catch (cancelled: CancellationException) {
+                applyIfCurrent(generation) {
+                    session.awaitingAnswer = true
+                    _uiState.update { it.copy(isBusy = false) }
+                }
+                throw cancelled
+            }
+        }
+    }
+
+    private fun skipQuizQuestion() {
+        val session = quizSession
+        if (session == null) {
+            val message = app.getString(R.string.status_quiz_no_active)
+            _uiState.update { it.copy(statusMessage = message) }
+            speakSystem(message)
+            return
+        }
+        session.awaitingAnswer = false
+        session.index += 1
+        if (session.index >= session.questions.size) {
+            finishQuiz(alreadySpoken = false)
+        } else {
+            speakCurrentQuizQuestion()
+        }
+    }
+
+    private fun stopQuiz() {
+        if (quizSession == null) {
+            val message = app.getString(R.string.status_quiz_no_active)
+            _uiState.update { it.copy(statusMessage = message) }
+            speakSystem(message)
+            return
+        }
+        finishQuiz(alreadySpoken = false)
+    }
+
+    private fun finishQuiz(alreadySpoken: Boolean) {
+        val session = quizSession
+        val message = app.getString(
+            R.string.status_quiz_complete,
+            session?.correct ?: 0,
+            session?.questions?.size ?: 0
+        )
+        quizSession = null
+        _uiState.update {
+            it.copy(
+                isBusy = false,
+                quizActive = false,
+                selectedMode = EducationMode.QUIZ,
+                statusMessage = if (alreadySpoken) it.statusMessage else message
+            )
+        }
+        if (!alreadySpoken) {
+            speakSystem(message)
+        }
+    }
+
+    private fun speakQuiz(text: String, then: (() -> Unit)? = null) {
+        speakThen(text, _uiState.value.outputLanguage, forceOverTalkBack = false, then)
+    }
+
     private fun promptForMode(mode: EducationMode): String = when (mode) {
         EducationMode.LEARN -> app.getString(R.string.status_learn_ready)
         EducationMode.ASK -> app.getString(R.string.status_ask_ready)
         EducationMode.READ -> app.getString(R.string.status_read_ready)
         EducationMode.CAMERA -> app.getString(R.string.status_live_camera)
         EducationMode.MATH -> app.getString(R.string.status_math_ready)
+        EducationMode.QUIZ -> app.getString(R.string.status_quiz_ready)
         EducationMode.TRANSLATE -> app.getString(
             R.string.status_translate_ready,
             languageLabel(_uiState.value.outputLanguage)
@@ -1101,10 +1431,10 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         val message = app.getString(R.string.status_choose_page_photo)
         _uiState.update {
             it.copy(
-                selectedMode = if (purpose == PageImagePurpose.MATH) {
-                    EducationMode.MATH
-                } else {
-                    EducationMode.READ
+                selectedMode = when (purpose) {
+                    PageImagePurpose.MATH -> EducationMode.MATH
+                    PageImagePurpose.QUIZ -> EducationMode.QUIZ
+                    else -> EducationMode.READ
                 },
                 needsPageImage = true,
                 statusMessage = message
@@ -1126,6 +1456,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             PageImagePurpose.TRANSLATE -> speakOrTranslatePage(page)
             PageImagePurpose.DIAGRAM -> requestDiagram()
             PageImagePurpose.MATH -> solveSpokenMath(page.fullText)
+            PageImagePurpose.QUIZ -> generateQuizFromPage(page.fullText)
         }
     }
 
@@ -1138,10 +1469,11 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         }
         pageText = page
         paragraphIndex = 0
-        val mode = if (pendingPagePurpose == PageImagePurpose.TRANSLATE) {
-            EducationMode.TRANSLATE
-        } else {
-            EducationMode.READ
+        val mode = when (pendingPagePurpose) {
+            PageImagePurpose.TRANSLATE -> EducationMode.TRANSLATE
+            PageImagePurpose.QUIZ -> EducationMode.QUIZ
+            PageImagePurpose.MATH -> EducationMode.MATH
+            else -> EducationMode.READ
         }
         _uiState.update { it.copy(isBusy = false, selectedMode = mode) }
         when (pendingPagePurpose) {
@@ -1151,6 +1483,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             PageImagePurpose.TRANSLATE -> speakOrTranslatePage(page)
             PageImagePurpose.DIAGRAM -> requestDiagram()
             PageImagePurpose.MATH -> solveSpokenMath(page.fullText)
+            PageImagePurpose.QUIZ -> generateQuizFromPage(page.fullText)
         }
     }
 
