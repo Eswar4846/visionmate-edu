@@ -47,6 +47,9 @@ data class HomeUiState(
     val showPrivacy: Boolean = false,
     val isBusy: Boolean = false,
     val needsPageImage: Boolean = false,
+    val needsLiveCamera: Boolean = false,
+    val showLiveCamera: Boolean = false,
+    val captureLiveFrame: Boolean = false,
     val showDeviceGallery: Boolean = false,
     val galleryLoading: Boolean = false,
     val galleryImages: List<DeviceImage> = emptyList()
@@ -133,12 +136,18 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun onCameraPermissionDenied() {
+        closeLiveCamera()
         val message = app.getString(R.string.error_camera_permission_denied)
         _uiState.update { it.copy(statusMessage = message, isBusy = false) }
         speakSystem(message)
     }
 
     fun onModeSelected(mode: EducationMode) {
+        if (mode == EducationMode.CAMERA) {
+            requestLiveCamera()
+            return
+        }
+        closeLiveCamera()
         val message = promptForMode(mode)
         _uiState.update { it.copy(selectedMode = mode, statusMessage = message) }
         speakSystem(message)
@@ -185,6 +194,67 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
 
     fun onPageImageRequestConsumed() {
         _uiState.update { it.copy(needsPageImage = false) }
+    }
+
+    fun onLiveCameraRequestConsumed() {
+        _uiState.update { it.copy(needsLiveCamera = false) }
+    }
+
+    fun requestLiveCamera() {
+        closeDeviceGallery()
+        val message = app.getString(R.string.status_live_camera)
+        _uiState.update {
+            it.copy(
+                selectedMode = EducationMode.CAMERA,
+                needsLiveCamera = true,
+                statusMessage = message,
+                captureLiveFrame = false
+            )
+        }
+        speakSystem(message)
+    }
+
+    fun openLiveCamera() {
+        _uiState.update {
+            it.copy(
+                showLiveCamera = true,
+                needsLiveCamera = false,
+                selectedMode = EducationMode.CAMERA
+            )
+        }
+    }
+
+    fun closeLiveCamera() {
+        _uiState.update {
+            it.copy(
+                showLiveCamera = false,
+                needsLiveCamera = false,
+                captureLiveFrame = false
+            )
+        }
+    }
+
+    fun requestLiveCapture() {
+        if (_uiState.value.isListening) {
+            stopListening(null, speak = false)
+        }
+        pendingPagePurpose = PageImagePurpose.READ
+        _uiState.update { it.copy(captureLiveFrame = true, selectedMode = EducationMode.READ) }
+    }
+
+    fun onLiveCaptureConsumed() {
+        _uiState.update { it.copy(captureLiveFrame = false) }
+    }
+
+    fun onLiveFrameCaptured(bitmap: android.graphics.Bitmap) {
+        closeLiveCamera()
+        onPageBitmapReady(bitmap)
+    }
+
+    fun onLiveCaptureFailed() {
+        val message = app.getString(R.string.error_live_camera_capture)
+        _uiState.update { it.copy(statusMessage = message, captureLiveFrame = false) }
+        speakSystem(message)
     }
 
     fun openDeviceGallery() {
@@ -371,16 +441,8 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                 onSpeakNormalRequested()
             }
             is VoiceCommand.SelectMode -> {
-                val message = promptForMode(command.mode)
-                _uiState.update {
-                    it.copy(
-                        isListening = false,
-                        lastHeard = text,
-                        selectedMode = command.mode,
-                        statusMessage = message
-                    )
-                }
-                speakSystem(message)
+                _uiState.update { it.copy(isListening = false, lastHeard = text) }
+                onModeSelected(command.mode)
             }
             is VoiceCommand.SetInputLanguage -> {
                 val message = app.getString(
@@ -453,7 +515,11 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                 _uiState.update {
                     it.copy(isListening = false, lastHeard = text, selectedMode = EducationMode.READ)
                 }
-                requestPageImage(PageImagePurpose.READ)
+                if (_uiState.value.showLiveCamera) {
+                    requestLiveCapture()
+                } else {
+                    requestPageImage(PageImagePurpose.READ)
+                }
             }
             VoiceCommand.ReadNextParagraph -> {
                 _uiState.update { it.copy(isListening = false, lastHeard = text) }
@@ -482,7 +548,9 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                 _uiState.update {
                     it.copy(isListening = false, lastHeard = command.text)
                 }
-                if (_uiState.value.selectedMode == EducationMode.READ) {
+                if (_uiState.value.showLiveCamera) {
+                    requestLiveCapture()
+                } else if (_uiState.value.selectedMode == EducationMode.READ) {
                     requestPageImage(PageImagePurpose.READ)
                 } else if (decision.useTutor) {
                     askTutor(command.text)
@@ -528,6 +596,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         EducationMode.LEARN -> app.getString(R.string.status_learn_ready)
         EducationMode.ASK -> app.getString(R.string.status_ask_ready)
         EducationMode.READ -> app.getString(R.string.status_read_ready)
+        EducationMode.CAMERA -> app.getString(R.string.status_live_camera)
         else -> app.getString(R.string.status_voice_mode_selected, app.getString(mode.labelRes))
     }
 

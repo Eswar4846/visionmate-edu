@@ -53,7 +53,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
-import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.visionmate.edu.ocr.AnyFilePickContract
@@ -83,36 +82,11 @@ fun HomeScreen(
             viewModel.onMicrophonePermissionDenied()
         }
     }
-    val captureFile = remember {
-        java.io.File(context.cacheDir, "visionmate_page.jpg").also { file ->
-            file.parentFile?.mkdirs()
-            file.createNewFile()
-        }
-    }
-    val captureUri = remember(captureFile) {
-        FileProvider.getUriForFile(
-            context,
-            "${context.packageName}.fileprovider",
-            captureFile
-        )
-    }
-    val takePicture = rememberLauncherForActivityResult(
-        ActivityResultContracts.TakePicture()
-    ) { saved ->
-        val bitmap = PageImageLoader.loadFromFile(captureFile)
-            ?: PageImageLoader.loadFromUri(context, captureUri)
-        when {
-            bitmap != null -> viewModel.onPageBitmapReady(bitmap)
-            saved -> viewModel.onPageBitmapReady(null)
-            else -> viewModel.onPagePickCancelled()
-        }
-    }
     val cameraPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
         if (granted) {
-            captureFile.createNewFile()
-            takePicture.launch(captureUri)
+            viewModel.openLiveCamera()
         } else {
             viewModel.onCameraPermissionDenied()
         }
@@ -163,6 +137,21 @@ fun HomeScreen(
         if (uiState.needsPageImage) {
             viewModel.onPageImageRequestConsumed()
             openPageGallery()
+        }
+    }
+    LaunchedEffect(uiState.needsLiveCamera) {
+        if (uiState.needsLiveCamera) {
+            viewModel.onLiveCameraRequestConsumed()
+            if (
+                ContextCompat.checkSelfPermission(
+                    context,
+                    Manifest.permission.CAMERA
+                ) == PackageManager.PERMISSION_GRANTED
+            ) {
+                viewModel.openLiveCamera()
+            } else {
+                cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+            }
         }
     }
 
@@ -376,17 +365,7 @@ fun HomeScreen(
             OutlinedButton(
                 onClick = {
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    if (
-                        ContextCompat.checkSelfPermission(
-                            context,
-                            Manifest.permission.CAMERA
-                        ) == PackageManager.PERMISSION_GRANTED
-                    ) {
-                        captureFile.createNewFile()
-                        takePicture.launch(captureUri)
-                    } else {
-                        cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
-                    }
+                    viewModel.requestLiveCamera()
                 },
                 modifier = Modifier
                     .fillMaxWidth()
@@ -456,6 +435,35 @@ fun HomeScreen(
                     color = VisionMateGold
                 )
             }
+        }
+
+        if (uiState.showLiveCamera) {
+            LiveCameraScreen(
+                captureRequested = uiState.captureLiveFrame,
+                isListening = uiState.isListening,
+                isBusy = uiState.isBusy,
+                onCaptureConsumed = viewModel::onLiveCaptureConsumed,
+                onFrameCaptured = viewModel::onLiveFrameCaptured,
+                onCaptureFailed = viewModel::onLiveCaptureFailed,
+                onReadPage = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    viewModel.requestLiveCapture()
+                },
+                onSpeak = {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    if (
+                        ContextCompat.checkSelfPermission(
+                            context,
+                            Manifest.permission.RECORD_AUDIO
+                        ) == PackageManager.PERMISSION_GRANTED
+                    ) {
+                        viewModel.onMicrophoneToggled()
+                    } else {
+                        permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                    }
+                },
+                onClose = viewModel::closeLiveCamera
+            )
         }
 
         if (uiState.showDeviceGallery) {

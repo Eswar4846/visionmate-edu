@@ -18,7 +18,14 @@
     <string name="status_voice_mode_selected">%1$s selected. This feature will be connected in a later phase.</string>
     <string name="status_learn_ready">Learn mode. Tell me a topic. For example, say teach me photosynthesis.</string>
     <string name="status_ask_ready">Ask mode. Ask a question about your lesson.</string>
-    <string name="status_read_ready">Read mode. Say read this, or choose a photo of a textbook page. Camera capture comes in the next phase.</string>
+    <string name="status_read_ready">Read mode. Say read this, take a live page photo, or choose a gallery photo.</string>
+    <string name="status_live_camera">Camera is ready. Point it at the page, then tap Read this page or say read this. I will not save the photo.</string>
+    <string name="live_camera_preview">Live camera view of the page.</string>
+    <string name="live_camera_hint">Hold the page steady and well lit. Tap Read this page when the text is in view.</string>
+    <string name="live_camera_read_button">Read this page</string>
+    <string name="live_camera_close">Close camera</string>
+    <string name="error_live_camera_capture">I could not capture that page. Hold steady and try Read this page again.</string>
+    <string name="take_page_photo_button">Live page camera</string>
     <string name="status_choose_page_photo">Allow photos, then tap your JPG in VisionMate. You can also take a page photo or choose any file.</string>
     <string name="choose_page_button">Choose gallery photo</string>
     <string name="device_gallery_title">Your photos</string>
@@ -28,7 +35,6 @@
     <string name="device_gallery_empty">No photos found. Allow Photos for VisionMate EDU, take a page photo, or choose any file.</string>
     <string name="device_gallery_item">Page photo %1$s</string>
     <string name="choose_any_file_button">Choose any file</string>
-    <string name="take_page_photo_button">Take page photo</string>
     <string name="error_camera_permission_denied">Camera permission is required to photograph a page. Enable Camera for VisionMate EDU in system settings, or choose an image instead.</string>
     <string name="status_page_image_cancelled">No page photo was selected.</string>
     <string name="status_ocr_scanning">Reading the page. Please wait.</string>
@@ -88,7 +94,7 @@
     <string name="mode_selected">%1$s selected. This feature will be connected in a later phase.</string>
     <string name="privacy_title">Privacy</string>
     <string name="privacy_button">Privacy information</string>
-    <string name="privacy_body">VisionMate EDU uses the microphone only when you tap Speak. It does not record in the background and does not secretly record classrooms. Page photos are used only for on-device OCR when you choose an image, and are not stored. Speech recognition and text-to-speech use on-device system engines. The AI tutor sends your question text to an AI API only when you ask to learn, ask a question, or summarize a page. Do not put production secrets in the app; use a backend in production.</string>
+    <string name="privacy_body">VisionMate EDU uses the microphone only when you tap Speak. It does not record in the background and does not secretly record classrooms. The live camera is used only while you keep it open. A page frame is used for on-device OCR when you tap Read this page, and is not stored. Speech recognition and text-to-speech use on-device system engines. The AI tutor sends your question text to an AI API only when you ask to learn, ask a question, or summarize a page. Do not put production secrets in the app; use a backend in production.</string>
     <string name="privacy_close">Close privacy information</string>
     <string name="voice_first_hint">Voice is the primary way to use VisionMate. Buttons are optional shortcuts.</string>
     <string name="repeat_button">Repeat</string>
