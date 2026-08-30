@@ -33,6 +33,10 @@
     <string name="translate_language_title">Translate into</string>
     <string name="translate_language_body">The page will be translated into the language you tap. It will not always be Telugu.</string>
     <string name="translate_language_cancel">Cancel</string>
+    <string name="status_live_translate_ready">Live translate. I will listen in %1$s and speak in %2$s. Tap Speak, say a sentence, then hear the translation. Tap Swap languages for the other person.</string>
+    <string name="status_live_translating">Translating into %1$s.</string>
+    <string name="status_languages_swapped">I will listen in %1$s and reply in %2$s.</string>
+    <string name="swap_languages_button">Swap listen and reply</string>
     <string name="reply_language_heading">Reply in</string>
     <string name="reply_language_choice">Reply in %1$s</string>
     <string name="translate_page_button">Translate this page</string>
@@ -105,7 +109,7 @@
     <string name="mode_selected">%1$s selected. This feature will be connected in a later phase.</string>
     <string name="privacy_title">Privacy</string>
     <string name="privacy_button">Privacy information</string>
-    <string name="privacy_body">VisionMate EDU uses the microphone only when you tap Speak. It does not record in the background and does not secretly record classrooms. The live camera is used only while you keep it open. A page frame is used for on-device OCR when you tap Read this page, and is not stored. Speech recognition and text-to-speech use on-device system engines. The AI tutor sends your question text to an AI API when you ask to learn, ask a question, summarize a page, or translate a page. Do not put production secrets in the app; use a backend in production.</string>
+    <string name="privacy_body">VisionMate EDU uses the microphone only when you tap Speak. It does not record in the background and does not secretly record classrooms. The live camera is used only while you keep it open. A page frame is used for on-device OCR when you tap Read this page, and is not stored. Speech recognition and text-to-speech use on-device system engines. The AI tutor sends your spoken or written text to an AI API when you ask to learn, ask a question, summarize a page, translate a page, or use live voice translation. Do not put production secrets in the app; use a backend in production.</string>
     <string name="privacy_close">Close privacy information</string>
     <string name="voice_first_hint">Voice is the primary way to use VisionMate. Buttons are optional shortcuts.</string>
     <string name="repeat_button">Repeat</string>

@@ -10,6 +10,7 @@ sealed interface VoiceCommand {
     data object RepeatLast : VoiceCommand
     data object SpeakSlow : VoiceCommand
     data object SpeakNormal : VoiceCommand
+    data object SwapLanguages : VoiceCommand
     data class SelectMode(val mode: EducationMode) : VoiceCommand
     data class SetInputLanguage(val language: AppLanguage) : VoiceCommand
     data class SetOutputLanguage(val language: AppLanguage, val reexplain: Boolean) : VoiceCommand
@@ -51,6 +52,11 @@ object VoiceCommandParser {
                 return VoiceCommand.SpeakSlow
             remainder.matches(Regex("speak (normally|normal)|normal speed|speak faster")) ->
                 return VoiceCommand.SpeakNormal
+            remainder.matches(Regex("swap( the)? languages|switch( the)? languages|switch direction")) ->
+                return VoiceCommand.SwapLanguages
+            remainder.matches(
+                Regex("translate what (my |the )?teacher said|live translat(e|or)")
+            ) -> return VoiceCommand.SelectMode(EducationMode.LIVE_TRANSLATE)
             remainder.matches(Regex("read the next paragraph|next paragraph|read next")) ->
                 return VoiceCommand.ReadNextParagraph
             remainder.matches(Regex("summarize (this |the )?(page|chapter)")) ->

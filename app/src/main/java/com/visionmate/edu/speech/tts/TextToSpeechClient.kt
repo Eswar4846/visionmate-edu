@@ -16,7 +16,12 @@ sealed interface SpeakResult {
 }
 
 interface TextToSpeechClient {
-    fun speak(text: String, language: AppLanguage, forceOverTalkBack: Boolean = false): SpeakResult
+    fun speak(
+        text: String,
+        language: AppLanguage,
+        forceOverTalkBack: Boolean = false,
+        notifyWhenFinished: Boolean = false
+    ): SpeakResult
     fun repeatLast(language: AppLanguage, forceOverTalkBack: Boolean = true): SpeakResult
     fun setRate(rate: SpeechRate)
     fun stop()

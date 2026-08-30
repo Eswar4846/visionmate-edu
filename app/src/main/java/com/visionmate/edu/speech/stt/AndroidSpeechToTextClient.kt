@@ -16,6 +16,7 @@ class AndroidSpeechToTextClient(
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private var recognizer: SpeechRecognizer? = null
+    private var session = 0
 
     override fun isAvailable(): Boolean = SpeechRecognizer.isRecognitionAvailable(context)
 
@@ -27,7 +28,7 @@ class AndroidSpeechToTextClient(
                 return@post
             }
             val created = SpeechRecognizer.createSpeechRecognizer(context)
-            created.setRecognitionListener(Listener())
+            created.setRecognitionListener(Listener(session))
             recognizer = created
             val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                 putExtra(
@@ -53,14 +54,18 @@ class AndroidSpeechToTextClient(
     }
 
     private fun stopInternal() {
+        session += 1
         recognizer?.setRecognitionListener(null)
         runCatching { recognizer?.cancel() }
         runCatching { recognizer?.destroy() }
         recognizer = null
     }
 
-    private inner class Listener : RecognitionListener {
+    private inner class Listener(private val sessionId: Int) : RecognitionListener {
+        private fun isCurrent(): Boolean = sessionId == session
+
         override fun onReadyForSpeech(params: Bundle?) {
+            if (!isCurrent()) return
             onEvent(SpeechToTextEvent.ReadyForSpeech)
         }
 
@@ -73,11 +78,13 @@ class AndroidSpeechToTextClient(
         override fun onEndOfSpeech() = Unit
 
         override fun onError(error: Int) {
+            if (!isCurrent()) return
             stopInternal()
             onEvent(SpeechToTextEvent.Error(error))
         }
 
         override fun onResults(results: Bundle?) {
+            if (!isCurrent()) return
             val text = firstResult(results)
             stopInternal()
             if (text.isNullOrBlank()) {
@@ -88,6 +95,7 @@ class AndroidSpeechToTextClient(
         }
 
         override fun onPartialResults(partialResults: Bundle?) {
+            if (!isCurrent()) return
             val text = firstResult(partialResults)
             if (!text.isNullOrBlank()) {
                 onEvent(SpeechToTextEvent.PartialResult(text))

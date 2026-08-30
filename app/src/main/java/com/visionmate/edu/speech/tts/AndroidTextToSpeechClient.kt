@@ -14,7 +14,8 @@ import java.util.UUID
 class AndroidTextToSpeechClient(
     private val context: Context,
     private val onEngineReady: () -> Unit,
-    private val onEngineError: () -> Unit
+    private val onEngineError: () -> Unit,
+    private val onUtteranceFinished: () -> Unit = {}
 ) : TextToSpeechClient {
 
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -22,6 +23,7 @@ class AndroidTextToSpeechClient(
     private var engineReady = false
     private var speechRate = 1.0f
     private var lastSpoken: String? = null
+    private var notifyWhenDoneId: String? = null
 
     init {
         tts = TextToSpeech(context) { status ->
@@ -30,8 +32,15 @@ class AndroidTextToSpeechClient(
                     engineReady = true
                     tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                         override fun onStart(utteranceId: String?) = Unit
-                        override fun onDone(utteranceId: String?) = Unit
-                        override fun onError(utteranceId: String?) = Unit
+                        override fun onDone(utteranceId: String?) {
+                            mainHandler.post { finishIfTracked(utteranceId, invoke = true) }
+                        }
+                        override fun onError(utteranceId: String?) {
+                            mainHandler.post { finishIfTracked(utteranceId, invoke = true) }
+                        }
+                        override fun onStop(utteranceId: String?, interrupted: Boolean) {
+                            mainHandler.post { finishIfTracked(utteranceId, invoke = false) }
+                        }
                     })
                     onEngineReady()
                 } else {
@@ -45,10 +54,12 @@ class AndroidTextToSpeechClient(
     override fun speak(
         text: String,
         language: AppLanguage,
-        forceOverTalkBack: Boolean
+        forceOverTalkBack: Boolean,
+        notifyWhenFinished: Boolean
     ): SpeakResult {
         if (!engineReady || tts == null) return SpeakResult.Failed
         if (!forceOverTalkBack && TalkBackState.isExploreByTouchEnabled(context)) {
+            notifyWhenDoneId = null
             return SpeakResult.SkippedBecauseTalkBack
         }
         val trimmed = text.trim()
@@ -70,18 +81,19 @@ class AndroidTextToSpeechClient(
         tts?.setSpeechRate(speechRate)
         lastSpoken = trimmed
         val utteranceId = UUID.randomUUID().toString()
+        notifyWhenDoneId = if (notifyWhenFinished) utteranceId else null
         val params = Bundle()
         val queued = tts?.speak(trimmed, TextToSpeech.QUEUE_FLUSH, params, utteranceId)
-        return when {
-            queued != TextToSpeech.SUCCESS -> SpeakResult.Failed
-            fallback -> SpeakResult.FallbackToEnglish
-            else -> SpeakResult.Spoken
+        if (queued != TextToSpeech.SUCCESS) {
+            notifyWhenDoneId = null
+            return SpeakResult.Failed
         }
+        return if (fallback) SpeakResult.FallbackToEnglish else SpeakResult.Spoken
     }
 
     override fun repeatLast(language: AppLanguage, forceOverTalkBack: Boolean): SpeakResult {
         val previous = lastSpoken ?: return SpeakResult.NothingToRepeat
-        return speak(previous, language, forceOverTalkBack)
+        return speak(previous, language, forceOverTalkBack, notifyWhenFinished = false)
     }
 
     override fun setRate(rate: SpeechRate) {
@@ -93,6 +105,7 @@ class AndroidTextToSpeechClient(
     }
 
     override fun stop() {
+        notifyWhenDoneId = null
         runCatching { tts?.stop() }
     }
 
@@ -104,4 +117,10 @@ class AndroidTextToSpeechClient(
     }
 
     private fun localeFor(language: AppLanguage): Locale = Locale.forLanguageTag(language.bcp47)
+
+    private fun finishIfTracked(utteranceId: String?, invoke: Boolean) {
+        if (utteranceId == null || utteranceId != notifyWhenDoneId) return
+        notifyWhenDoneId = null
+        if (invoke) onUtteranceFinished()
+    }
 }

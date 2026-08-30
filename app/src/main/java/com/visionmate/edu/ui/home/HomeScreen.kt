@@ -236,6 +236,23 @@ fun HomeScreen(
                     )
                 }
             }
+            OutlinedButton(
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    viewModel.swapLanguages()
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 8.dp)
+                    .height(56.dp),
+                border = BorderStroke(2.dp, VisionMateGold)
+            ) {
+                Text(
+                    text = stringResource(R.string.swap_languages_button),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = VisionMateGold
+                )
+            }
 
             Spacer(modifier = Modifier.height(20.dp))
 

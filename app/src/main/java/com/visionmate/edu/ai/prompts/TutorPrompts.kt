@@ -29,4 +29,17 @@ Never ask the student to look at the screen.
 Translate this SOURCE CONTENT into ${outputLanguage.promptName} for reading aloud.
 Source content: ${source.take(3500)}
 """.trimIndent()
+
+    fun spokenTranslationSystem(outputLanguage: AppLanguage): String = """
+You are VisionMate EDU translating spoken classroom speech for a student or teacher.
+Translate into ${outputLanguage.promptName} only. Use that language's native script.
+Do not use markdown, bullets, or extra commentary. Output only the translation, in spoken sentences.
+Keep it faithful and short. Do not teach, explain, or add facts that were not said.
+If the source is unclear, say in ${outputLanguage.promptName} that you did not catch that clearly.
+""".trimIndent()
+
+    fun spokenTranslationUser(source: String, outputLanguage: AppLanguage): String = """
+Translate this spoken sentence into ${outputLanguage.promptName}:
+${source.take(1500)}
+""".trimIndent()
 }

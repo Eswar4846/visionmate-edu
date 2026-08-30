@@ -33,7 +33,9 @@ class VisionMateEduOrchestrator(
             if (mode == EducationMode.ASK || mode == EducationMode.LEARN) {
                 return OrchestratorDecision(useTutor = true)
             }
-            if (mode == EducationMode.READ || mode == EducationMode.TRANSLATE) {
+            if (mode == EducationMode.READ || mode == EducationMode.TRANSLATE ||
+                mode == EducationMode.LIVE_TRANSLATE
+            ) {
                 return OrchestratorDecision(useTutor = false, deferredFeature = false)
             }
             if (mode == null) {
@@ -52,6 +54,16 @@ class VisionMateEduOrchestrator(
             return ChatResult.Failure(FailureReason.OFFLINE)
         }
         return tutor.translate(source, outputLanguage)
+    }
+
+    suspend fun translateSpeech(source: String, outputLanguage: AppLanguage): ChatResult {
+        if (!aiConfigured) {
+            return ChatResult.Failure(FailureReason.NOT_CONFIGURED)
+        }
+        if (!networkStatus.isOnline()) {
+            return ChatResult.Failure(FailureReason.OFFLINE)
+        }
+        return tutor.translateSpeech(source, outputLanguage)
     }
 
     suspend fun teach(studentUtterance: String, outputLanguage: AppLanguage): ChatResult {

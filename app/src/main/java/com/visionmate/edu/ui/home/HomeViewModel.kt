@@ -82,6 +82,9 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             _uiState.update {
                 it.copy(statusMessage = app.getString(R.string.error_tts_unavailable))
             }
+        },
+        onUtteranceFinished = {
+            viewModelScope.launch { onTtsFinished() }
         }
     )
 
@@ -97,6 +100,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     private var pageText: PageText? = null
     private var paragraphIndex = 0
     private var pendingPagePurpose = PageImagePurpose.READ
+    private var afterTts: (() -> Unit)? = null
 
     private val _uiState = MutableStateFlow(
         HomeUiState(statusMessage = app.getString(R.string.status_ready))
@@ -112,6 +116,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun startListening() {
+        afterTts = null
         tutorJob?.cancel()
         ocrJob?.cancel()
         ttsClient.stop()
@@ -151,6 +156,13 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         }
         if (mode == EducationMode.TRANSLATE) {
             requestTranslate(askLanguage = true)
+            return
+        }
+        if (mode == EducationMode.LIVE_TRANSLATE) {
+            closeLiveCamera()
+            val message = promptForMode(mode)
+            _uiState.update { it.copy(selectedMode = mode, statusMessage = message) }
+            speakSystem(message)
             return
         }
         closeLiveCamera()
@@ -262,12 +274,40 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update { it.copy(captureLiveFrame = true, selectedMode = mode) }
     }
 
+    fun swapLanguages(resumeListening: Boolean? = null) {
+        val live = _uiState.value.selectedMode == EducationMode.LIVE_TRANSLATE
+        val restartListen = resumeListening ?: (
+            live && (_uiState.value.isListening || _uiState.value.isBusy)
+        )
+        tutorJob?.cancel()
+        haltSpeechForLanguageChange()
+        val previousInput = _uiState.value.inputLanguage
+        val previousOutput = _uiState.value.outputLanguage
+        val message = app.getString(
+            R.string.status_languages_swapped,
+            languageLabel(previousOutput),
+            languageLabel(previousInput)
+        )
+        _uiState.update {
+            it.copy(
+                inputLanguage = previousOutput,
+                outputLanguage = previousInput,
+                statusMessage = message
+            )
+        }
+        speakSystem(message, then = if (restartListen) ({ startListening() }) else null)
+    }
+
     fun onInputLanguageSelected(language: AppLanguage) {
+        val restartListen = _uiState.value.isListening
+        if (restartListen) {
+            haltSpeechForLanguageChange()
+        }
         val message = app.getString(R.string.status_input_language_set, languageLabel(language))
         _uiState.update {
             it.copy(inputLanguage = language, statusMessage = message)
         }
-        speakSystem(message)
+        speakSystem(message, then = if (restartListen) ({ startListening() }) else null)
     }
 
     fun onOutputLanguageSelected(language: AppLanguage) {
@@ -487,7 +527,16 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun handleFinalTranscript(text: String) {
-        when (val command = VoiceCommandParser.parse(text)) {
+        val command = VoiceCommandParser.parse(text)
+        if (
+            _uiState.value.selectedMode == EducationMode.LIVE_TRANSLATE &&
+            isLiveTranslateSpeech(command)
+        ) {
+            _uiState.update { it.copy(isListening = false, lastHeard = text) }
+            translateLiveSpeech(text)
+            return
+        }
+        when (command) {
             VoiceCommand.WakeOnly -> {
                 val message = app.getString(R.string.status_wake_acknowledged)
                 _uiState.update {
@@ -521,6 +570,12 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             VoiceCommand.SpeakNormal -> {
                 _uiState.update { it.copy(isListening = false, lastHeard = text) }
                 onSpeakNormalRequested()
+            }
+            VoiceCommand.SwapLanguages -> {
+                _uiState.update { it.copy(isListening = false, lastHeard = text) }
+                swapLanguages(
+                    resumeListening = _uiState.value.selectedMode == EducationMode.LIVE_TRANSLATE
+                )
             }
             is VoiceCommand.SelectMode -> {
                 _uiState.update { it.copy(isListening = false, lastHeard = text) }
@@ -663,6 +718,77 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    private fun isLiveTranslateSpeech(command: VoiceCommand): Boolean = when (command) {
+        VoiceCommand.StopListening,
+        VoiceCommand.ShowPrivacy,
+        VoiceCommand.RepeatLast,
+        VoiceCommand.SpeakSlow,
+        VoiceCommand.SpeakNormal,
+        VoiceCommand.SwapLanguages,
+        VoiceCommand.WakeOnly,
+        is VoiceCommand.SelectMode,
+        is VoiceCommand.SetInputLanguage,
+        is VoiceCommand.SetOutputLanguage,
+        is VoiceCommand.SetBothLanguages -> false
+        else -> true
+    }
+
+    private fun translateLiveSpeech(source: String) {
+        val output = _uiState.value.outputLanguage
+        val input = _uiState.value.inputLanguage
+        if (input == output) {
+            _uiState.update { it.copy(statusMessage = source, isBusy = false) }
+            speakTranslation(source, output)
+            return
+        }
+        tutorJob?.cancel()
+        tutorJob = viewModelScope.launch {
+            val thinking = app.getString(
+                R.string.status_live_translating,
+                languageLabel(output)
+            )
+            _uiState.update { it.copy(isBusy = true, isListening = false, statusMessage = thinking) }
+            try {
+                when (val result = orchestrator.translateSpeech(source, output)) {
+                    is ChatResult.Success -> {
+                        _uiState.update { it.copy(isBusy = false, statusMessage = result.text) }
+                        speakTranslation(result.text, output)
+                    }
+                    is ChatResult.Failure -> {
+                        val message = messageForAiFailure(result.reason)
+                        _uiState.update { it.copy(isBusy = false, statusMessage = message) }
+                        speakSystem(message)
+                    }
+                }
+            } catch (cancelled: CancellationException) {
+                _uiState.update { it.copy(isBusy = false) }
+                throw cancelled
+            }
+        }
+    }
+
+    private fun speakTranslation(text: String, language: AppLanguage) {
+        speakThen(text, language, forceOverTalkBack = false) {
+            onSpokenTranslationFinished()
+        }
+    }
+
+    private fun onTtsFinished() {
+        val action = afterTts
+        afterTts = null
+        action?.invoke()
+    }
+
+    private fun onSpokenTranslationFinished() {
+        if (
+            _uiState.value.selectedMode == EducationMode.LIVE_TRANSLATE &&
+            !_uiState.value.isListening &&
+            !_uiState.value.isBusy
+        ) {
+            startListening()
+        }
+    }
+
     private fun askTutor(studentUtterance: String) {
         tutorJob?.cancel()
         tutorJob = viewModelScope.launch {
@@ -698,6 +824,11 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         EducationMode.CAMERA -> app.getString(R.string.status_live_camera)
         EducationMode.TRANSLATE -> app.getString(
             R.string.status_translate_ready,
+            languageLabel(_uiState.value.outputLanguage)
+        )
+        EducationMode.LIVE_TRANSLATE -> app.getString(
+            R.string.status_live_translate_ready,
+            languageLabel(_uiState.value.inputLanguage),
             languageLabel(_uiState.value.outputLanguage)
         )
         else -> app.getString(R.string.status_voice_mode_selected, app.getString(mode.labelRes))
@@ -876,11 +1007,45 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    private fun speakSystem(text: String, forceOverTalkBack: Boolean = false) {
-        ttsClient.speak(text, AppLanguage.ENGLISH, forceOverTalkBack)
+    private fun haltSpeechForLanguageChange() {
+        afterTts = null
+        speechClient.stopListening()
+        ttsClient.stop()
+        _uiState.update { it.copy(isListening = false, isBusy = false) }
+    }
+
+    private fun speakSystem(
+        text: String,
+        forceOverTalkBack: Boolean = false,
+        then: (() -> Unit)? = null
+    ) {
+        speakThen(text, AppLanguage.ENGLISH, forceOverTalkBack, then)
+    }
+
+    private fun speakThen(
+        text: String,
+        language: AppLanguage,
+        forceOverTalkBack: Boolean,
+        then: (() -> Unit)?
+    ) {
+        afterTts = then
+        val spoken = ttsClient.speak(
+            text,
+            language,
+            forceOverTalkBack,
+            notifyWhenFinished = then != null
+        )
+        if (
+            then != null &&
+            (spoken == SpeakResult.SkippedBecauseTalkBack || spoken == SpeakResult.Failed)
+        ) {
+            afterTts = null
+            then()
+        }
     }
 
     private fun speakTutor(text: String) {
+        afterTts = null
         ttsClient.speak(text, _uiState.value.outputLanguage, forceOverTalkBack = false)
     }
 
